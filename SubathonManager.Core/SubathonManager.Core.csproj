@@ -11,10 +11,10 @@
     <ItemGroup>
       <PackageReference Include="ini-parser" Version="2.5.2" />
       <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.6" />
-      <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="10.0.6" />
+      <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="11.0.0" />
       <PackageReference Include="NSec.Cryptography" Version="26.4.0" />
-      <PackageReference Include="StageKit.Updatum" Version="0.4.0" />
-      <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.6" />
+      <PackageReference Include="StageKit.Updatum" Version="0.5.1" />
+      <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
     </ItemGroup>
 
 </Project>
