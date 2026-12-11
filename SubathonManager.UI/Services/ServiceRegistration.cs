@@ -57,7 +57,8 @@ public static class ServiceRegistration {
 
         // Order Sales //
         services.AddSingleton<GoAffProService>();
-        services.AddHttpClient(nameof(MakeShipService)).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
+        services.AddHttpClient(nameof(MakeShipService)).SetHandlerLifetime(Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new MakeShipService.FingerprintHandler());
         services.AddSingleton<MakeShipService>();
         services.AddHttpClient(nameof(JuniperService)).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
         services.AddSingleton<JuniperService>();

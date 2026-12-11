@@ -42,6 +42,7 @@ public partial class App {
                     MakeShipTracking? row = db2.MakeShipTrackings.FirstOrDefault(t => t.Id == tracking.Id);
                     if (row == null) return;
                     string oldName = row.Name;
+                    row.Url = tracking.Url;
                     row.Name = tracking.Name;
                     row.ShopifyProductId = tracking.ShopifyProductId;
                     row.ProductType = tracking.ProductType;

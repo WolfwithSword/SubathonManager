@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using SubathonManager.Core.Enums;
 using SubathonManager.Core.Events;
+using SubathonManager.Core.Interfaces;
 using SubathonManager.Core.Models;
 using SubathonManager.Integration;
 using SubathonManager.Tests.Utility;
@@ -18,11 +19,8 @@ public class MakeShipServiceTests {
     private const string PetitionProductId = "1234567890123";
     private const string CampaignProductId = "98765432111220";
 
-    private const string PetitionHtml =
-        $"""<html><body><div id="preproduct-pledge" data-id="{PetitionProductId}" class="x"></div></body></html>""";
-
-    private const string CampaignHtml =
-        $$"""<html><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"handle":"cool-jumbo-plush","product":{"id":"gid://shopify/Product/{{CampaignProductId}}"} } } }</script></html>""";
+    private const string PetitionRoute = "/petitions/[handle]";
+    private const string CampaignRoute = "/products/[handle]";
 
     public MakeShipServiceTests() {
         typeof(IntegrationEvents)
@@ -34,32 +32,53 @@ public class MakeShipServiceTests {
         MakeShipTrackingRegistry.Initialize([]);
     }
 
-    private static MakeShipService MakeService(RoutedHttpHandler handler) {
+    private static MakeShipService MakeService(RoutedHttpHandler handler, bool showSupporterNames = true) {
         var logger = new Mock<ILogger<MakeShipService>>();
         var mock = new Mock<IHttpClientFactory>();
         mock.Setup(f => f.CreateClient(It.IsAny<string>()))
             .Returns(() => new HttpClient(handler));
-        return new MakeShipService(logger.Object, mock.Object, null);
+        IConfig config = MockConfig.MakeMockConfig(new Dictionary<(string, string), string> {
+            { ("MakeShip", MakeShipService.ShowSupporterNamesKey), $"{showSupporterNames}" }
+        });
+        return new MakeShipService(logger.Object, mock.Object, null, config);
+    }
+
+    private static RoutedHttpHandler WithSupporters(RoutedHttpHandler handler, params string[] ids) {
+        string entries = string.Join(",", ids.Select(id =>
+            $$"""{"id":"{{id}}","username":"user-{{id}}","firstOrderTime":"2026-12-10T21:04:25Z"}"""));
+        handler[$"https://storefront.makeship.com/petitions/{PetitionProductId}/supporters"] =
+            (HttpStatusCode.OK, $"[{entries}]");
+        return handler;
+    }
+
+    private static string PageHtml(string productId, string route, string title, int? pledges = null,
+        string handle = "cool-plush", int? totalSold = null) {
+        string progress = pledges is { } count
+            ? $$""","salesProgress":{"totalInventory":{{count}},"moqMet":false}"""
+            : "";
+        string metafields = totalSold is { } sold
+            ? $$""","metafields":[null,{"key":"moq","value":"200"},{"key":"totalsold","value":"{{sold}}"}]"""
+            : "";
+        return $$$"""<html><script id="__NEXT_DATA__" type="application/json">{"props":{"pageProps":{"handle":"{{{handle}}}","product":{"id":"gid://shopify/Product/{{{productId}}}","title":"{{{title}}}"{{{metafields}}} }{{{progress}}} } },"page":"{{{route}}}"}</script></html>""";
     }
 
     private static RoutedHttpHandler PetitionHandler(int sales, int pledges, string name = "Cool Plush!") {
         return new RoutedHttpHandler {
-            [PetitionUrl] = (HttpStatusCode.OK, PetitionHtml),
+            [PetitionUrl] = (HttpStatusCode.OK, PageHtml(PetitionProductId, PetitionRoute, "Cool Plush", pledges)),
             [$"https://api.preproduct.io/api/preproducts/{PetitionProductId}.json"] =
-                (HttpStatusCode.OK, $$"""{"preproduct":{"name":"{{name}}","sales_actual":{{sales}} } }"""),
-            [$"https://storefront.makeship.com/orders/petitions/{PetitionProductId}/pledges/count"] =
-                (HttpStatusCode.OK, $"{pledges}")
+                (HttpStatusCode.OK, $$"""{"preproduct":{"name":"{{name}}","sales_actual":{{sales}} } }""")
         };
     }
 
-    private static RoutedHttpHandler CampaignHandler(int salesQuantity, int pledges) {
-        return new RoutedHttpHandler {
-            [CampaignUrl] = (HttpStatusCode.OK, CampaignHtml),
-            [$"https://storefront.makeship.com/products/{CampaignProductId}/sales-quantity"] =
-                (HttpStatusCode.OK, $$"""{"quantity":{{salesQuantity}}}"""),
-            [$"https://storefront.makeship.com/orders/petitions/{CampaignProductId}/pledges/count"] =
-                (HttpStatusCode.OK, $"{pledges}")
+    private static RoutedHttpHandler CampaignHandler(int? sales) {
+        var handler = new RoutedHttpHandler {
+            [CampaignUrl] = (HttpStatusCode.OK,
+                PageHtml(CampaignProductId, CampaignRoute, "Cool Jumbo Plush", 0, "cool-jumbo-plush"))
         };
+        handler[$"https://api.preproduct.io/api/preproducts/{CampaignProductId}.json"] = sales is { } count
+            ? (HttpStatusCode.OK, $$"""{"sales_actual":{{count}}}""")
+            : (HttpStatusCode.NoContent, null);
+        return handler;
     }
 
     private static async Task<List<SubathonEvent>> CaptureEventsFromPoll(MakeShipService service,
@@ -147,6 +166,7 @@ public class MakeShipServiceTests {
         Assert.Equal("Cool Plush!", ev.EventTypeMeta);
         Assert.Equal("Cool Plush!", ev.TertiaryValue);
         Assert.Equal(197, tracking.Orders);
+        Assert.Equal(197, tracking.Sales);
     }
 
     [Fact]
@@ -186,10 +206,64 @@ public class MakeShipServiceTests {
     }
 
     [Fact]
+    public async Task Supporters_FirstSyncBaselines_ThenNewNamesOneEachAndRemainderBulk() {
+        var tracking = new MakeShipTracking { Url = PetitionUrl };
+        MakeShipTrackingRegistry.Upsert(tracking);
+        MakeShipService service = MakeService(WithSupporters(PetitionHandler(190, 190), "b", "a"));
+
+        List<SubathonEvent> first = await CaptureEventsFromPoll(service, tracking);
+        Assert.Empty(first);
+
+        List<SubathonEvent> events = await CaptureEventsFromPoll(
+            MakeServiceReusingSync(service, WithSupporters(PetitionHandler(193, 193), "d", "c", "b", "a")), tracking);
+
+        Assert.Equal(3, events.Count);
+        Assert.Equal(["user-c", "user-d", "New MakeShip pledge!"], events.Select(e => e.User));
+        Assert.All(events, e => Assert.Equal(1, e.Amount));
+        Assert.All(events, e => Assert.Equal(SubathonEventType.MakeShipPledge, e.EventType));
+        Assert.Equal(3, events.Select(e => e.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Supporters_MoreNamesThanDelta_CarryToNextIncrease() {
+        var tracking = new MakeShipTracking { Url = PetitionUrl };
+        MakeShipTrackingRegistry.Upsert(tracking);
+        MakeShipService service = MakeService(WithSupporters(PetitionHandler(190, 190), "a"));
+        await service.PollTrackingAsync(tracking, CancellationToken.None);
+
+        List<SubathonEvent> second = await CaptureEventsFromPoll(
+            MakeServiceReusingSync(service, WithSupporters(PetitionHandler(191, 191), "c", "b", "a")), tracking);
+        SubathonEvent named = Assert.Single(second);
+        Assert.Equal("user-b", named.User);
+
+        List<SubathonEvent> third = await CaptureEventsFromPoll(
+            MakeServiceReusingSync(service, WithSupporters(PetitionHandler(192, 192), "c", "b", "a")), tracking);
+        SubathonEvent carried = Assert.Single(third);
+        Assert.Equal("user-c", carried.User);
+    }
+
+    [Fact]
+    public async Task Supporters_Disabled_RaisesSingleBulkEvent() {
+        var tracking = new MakeShipTracking { Url = PetitionUrl };
+        MakeShipTrackingRegistry.Upsert(tracking);
+        MakeShipService service = MakeService(WithSupporters(PetitionHandler(190, 190), "a"),
+            showSupporterNames: false);
+        await service.PollTrackingAsync(tracking, CancellationToken.None);
+
+        RoutedHttpHandler handler = WithSupporters(PetitionHandler(192, 192), "c", "b", "a");
+        List<SubathonEvent> events = await CaptureEventsFromPoll(MakeServiceReusingSync(service, handler), tracking);
+
+        SubathonEvent ev = Assert.Single(events);
+        Assert.Equal(2, ev.Amount);
+        Assert.Equal("New MakeShip pledges!", ev.User);
+        Assert.DoesNotContain(handler.Requests, url => url.Contains("/supporters"));
+    }
+
+    [Fact]
     public async Task Campaign_FirstSync_ResolvesAndBaselines() {
         var tracking = new MakeShipTracking { Url = CampaignUrl };
         MakeShipTrackingRegistry.Upsert(tracking);
-        MakeShipService service = MakeService(CampaignHandler(800, 42));
+        MakeShipService service = MakeService(CampaignHandler(800));
 
         List<SubathonEvent> events = await CaptureEventsFromPoll(service, tracking);
 
@@ -198,18 +272,18 @@ public class MakeShipServiceTests {
         Assert.Equal(CampaignProductId, tracking.ShopifyProductId);
         Assert.Equal("Cool Jumbo Plush", tracking.Name);
         Assert.Equal(800, tracking.Sales);
-        Assert.Equal(42, tracking.Orders);
+        Assert.Equal(0, tracking.Orders);
     }
 
     [Fact]
     public async Task Campaign_SalesIncrease_RaisesOrderEventWithDelta() {
         var tracking = new MakeShipTracking { Url = CampaignUrl };
         MakeShipTrackingRegistry.Upsert(tracking);
-        MakeShipService service = MakeService(CampaignHandler(800, 42));
+        MakeShipService service = MakeService(CampaignHandler(800));
         await service.PollTrackingAsync(tracking, CancellationToken.None);
 
         List<SubathonEvent> events = await CaptureEventsFromPoll(
-            MakeServiceReusingSync(service, CampaignHandler(805, 42)), tracking);
+            MakeServiceReusingSync(service, CampaignHandler(805)), tracking);
 
         SubathonEvent ev = Assert.Single(events);
         Assert.Equal(SubathonEventType.MakeShipSale, ev.EventType);
@@ -220,56 +294,51 @@ public class MakeShipServiceTests {
     }
 
     [Fact]
-    public async Task Campaign_PledgeCountChangeAlone_RaisesNothing() {
-        var tracking = new MakeShipTracking { Url = CampaignUrl };
+    public async Task Campaign_NoPreProduct_KeepsPledgesAndRaisesSalesToMatch() {
+        var tracking = new MakeShipTracking { Url = CampaignUrl, Orders = 42, Sales = 10 };
         MakeShipTrackingRegistry.Upsert(tracking);
-        MakeShipService service = MakeService(CampaignHandler(800, 42));
-        await service.PollTrackingAsync(tracking, CancellationToken.None);
-
-        List<SubathonEvent> events = await CaptureEventsFromPoll(
-            MakeServiceReusingSync(service, CampaignHandler(800, 99)), tracking);
-
-        Assert.Empty(events);
-        Assert.Equal(99, tracking.Orders);
-    }
-
-    [Fact]
-    public async Task Campaign_NoSalesQuantity_StaysResolvedButPollFailing() {
-        var tracking = new MakeShipTracking { Url = CampaignUrl };
-        MakeShipTrackingRegistry.Upsert(tracking);
-        var handler = new RoutedHttpHandler {
-            [CampaignUrl] = (HttpStatusCode.OK, CampaignHtml),
-            [$"https://storefront.makeship.com/products/{CampaignProductId}/sales-quantity"] =
-                (HttpStatusCode.NotFound, null)
-        };
-        MakeShipService service = MakeService(handler);
+        MakeShipService service = MakeService(CampaignHandler(null));
 
         List<SubathonEvent> events = await CaptureEventsFromPoll(service, tracking);
 
         Assert.Empty(events);
+        Assert.False(tracking.PollFailing);
+        Assert.Equal(42, tracking.Orders);
+        Assert.Equal(42, tracking.Sales);
+    }
+
+    [Fact]
+    public async Task PetitionUrl_PageNowCampaign_SwitchesToCampaignAndProductUrl() {
+        var tracking = new MakeShipTracking { Url = PetitionUrl, Orders = 200, Sales = 200 };
+        MakeShipTrackingRegistry.Upsert(tracking);
+        MakeShipService service = MakeService(new RoutedHttpHandler {
+            [PetitionUrl] = (HttpStatusCode.OK,
+                PageHtml(PetitionProductId, CampaignRoute, "Cool Plush", totalSold: 220))
+        });
+
+        await service.PollTrackingAsync(tracking, CancellationToken.None);
+
         Assert.Equal(MakeShipProductType.Campaign, tracking.ProductType);
-        Assert.Equal(CampaignProductId, tracking.ShopifyProductId);
-        Assert.True(tracking.PollFailing);
-        Assert.False(tracking.Blocked);
+        Assert.Equal(PetitionProductId, tracking.ShopifyProductId);
+        Assert.Equal("https://www.makeship.com/products/cool-plush", tracking.Url);
+        Assert.Equal(200, tracking.Orders);
+        Assert.Equal(220, tracking.Sales);
     }
 
     [Fact]
     public async Task Campaign_Forbidden_MarksBlockedAndClearsOnRecovery() {
         var tracking = new MakeShipTracking { Url = CampaignUrl };
         MakeShipTrackingRegistry.Upsert(tracking);
-        var handler = new RoutedHttpHandler {
-            [CampaignUrl] = (HttpStatusCode.OK, CampaignHtml),
-            [$"https://storefront.makeship.com/products/{CampaignProductId}/sales-quantity"] =
-                (HttpStatusCode.Forbidden, null)
-        };
-        MakeShipService service = MakeService(handler);
+        MakeShipService service = MakeService(new RoutedHttpHandler {
+            [CampaignUrl] = (HttpStatusCode.Forbidden, null)
+        });
 
         await service.PollTrackingAsync(tracking, CancellationToken.None);
 
         Assert.True(tracking.Blocked);
         Assert.True(tracking.PollFailing);
 
-        await MakeServiceReusingSync(service, CampaignHandler(800, 42))
+        await MakeServiceReusingSync(service, CampaignHandler(800))
             .PollTrackingAsync(tracking, CancellationToken.None);
 
         Assert.False(tracking.Blocked);
@@ -306,7 +375,7 @@ public class MakeShipServiceTests {
     }
 
     [Fact]
-    public async Task PetitionPage_WithoutPledgeDiv_MarkedInvalidAfterConsecutiveFailures() {
+    public async Task PetitionPage_WithoutNextData_MarkedInvalidAfterConsecutiveFailures() {
         var tracking = new MakeShipTracking { Url = PetitionUrl };
         MakeShipTrackingRegistry.Upsert(tracking);
         var handler = new RoutedHttpHandler {
@@ -349,6 +418,7 @@ public class MakeShipServiceTests {
         Assert.Equal(1, ev.Amount);
         Assert.Equal("sales", ev.Currency);
         Assert.Equal("Test Plush", ev.EventTypeMeta);
+        Assert.Equal("MakeShip Supporter", ev.User);
     }
 
     private static MakeShipService MakeServiceReusingSync(MakeShipService service, RoutedHttpHandler handler) {

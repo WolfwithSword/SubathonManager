@@ -118,8 +118,11 @@ public class EventTypeUserBindingConverter : IMultiValueConverter {
                 return $"New {store.StoreName} Order";
             if (eventType is SubathonEventType.JuniperMerchSale)
                 return $"New {user} Sale";
-            if (eventType is SubathonEventType.ThroneCrowdGiftComplete or SubathonEventType.MakeShipSale
-                or SubathonEventType.MakeShipPledge)
+            if (eventType is SubathonEventType.MakeShipSale or SubathonEventType.MakeShipPledge)
+                return string.IsNullOrWhiteSpace(user) || user.StartsWith("New MakeShip")
+                    ? item
+                    : $"{item}\nUser: {user}";
+            if (eventType is SubathonEventType.ThroneCrowdGiftComplete)
                 return item;
             if (eventType is SubathonEventType.ThroneGiftContribution or SubathonEventType.ThroneGiftPurchase)
                 if ((currency != "item" && eventType == SubathonEventType.ThroneGiftPurchase)
@@ -375,6 +378,14 @@ public class PromptRunStatusColorConverter : IValueConverter {
     private static readonly IBrush ExpiredBrush = new ImmutableSolidColorBrush(Color.FromRgb(200, 100, 60));
     private static readonly IBrush CancelledBrush = new ImmutableSolidColorBrush(Color.FromRgb(140, 140, 140));
 
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) {
+        return value is SubathonPromptRunStatus status ? For(status) : Brushes.White;
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) {
+        throw new NotImplementedException();
+    }
+
     public static IBrush For(SubathonPromptRunStatus status) {
         return status switch {
             SubathonPromptRunStatus.Active => ActiveBrush,
@@ -383,13 +394,5 @@ public class PromptRunStatusColorConverter : IValueConverter {
             SubathonPromptRunStatus.Cancelled => CancelledBrush,
             _ => Brushes.White
         };
-    }
-
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) {
-        return value is SubathonPromptRunStatus status ? For(status) : Brushes.White;
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) {
-        throw new NotImplementedException();
     }
 }

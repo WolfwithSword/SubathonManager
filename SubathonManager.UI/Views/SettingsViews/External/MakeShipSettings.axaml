@@ -67,6 +67,9 @@
             </StackPanel>
         </Grid>
 
+        <CheckBox x:Name="SupporterNamesBox" Content="Show supporter names when available" Margin="10,0,0,0"
+                  ToolTip.Tip="Supporter names do not align with events. Enabling this will force some events to match a supporter name for alert purposes, and is not guaranteed." />
+
         <Separator Margin="0,8,0,8" />
 
         <TextBlock Text="Tracked Petitions and Campaigns" FontWeight="SemiBold" Margin="0,0,0,4" />

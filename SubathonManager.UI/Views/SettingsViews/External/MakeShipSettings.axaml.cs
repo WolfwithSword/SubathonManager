@@ -9,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using SubathonManager.Core;
 using SubathonManager.Core.Enums;
 using SubathonManager.Core.Events;
+using SubathonManager.Core.Interfaces;
 using SubathonManager.Core.Models;
 using SubathonManager.Core.Objects;
 using SubathonManager.Data;
@@ -116,6 +117,12 @@ public partial class MakeShipSettings : SettingsControl {
                 TrackingRows.Rows.FirstOrDefault(r => (r.Item as MakeShipTracking)?.Id == tracking.Id);
             if (row == null) return;
             row.Item = tracking;
+
+            string boxUrl = row.KeyBox.Text ?? "";
+            if (boxUrl.Trim() != tracking.Url
+                && MakeShipTrackingRegistry.GetSlug(boxUrl) == MakeShipTrackingRegistry.GetSlug(tracking.Url))
+                row.KeyBox.Text = tracking.Url;
+
             RefreshRowStatus(row);
             RefreshSimNameCombo();
         });
@@ -232,6 +239,18 @@ public partial class MakeShipSettings : SettingsControl {
                 info.StatusText.Foreground = Brushes.Gray;
                 break;
         }
+    }
+
+    protected internal override void LoadValues(AppDbContext db) {
+        var config = AppServices.Provider.GetRequiredService<IConfig>();
+        SuppressUnsavedChanges(() => SupporterNamesBox.IsChecked = config.GetBool(
+            nameof(SubathonEventSource.MakeShip), MakeShipService.ShowSupporterNamesKey, true));
+    }
+
+    protected internal override bool UpdateConfigValueSettings() {
+        var config = AppServices.Provider.GetRequiredService<IConfig>();
+        return config.SetBool(nameof(SubathonEventSource.MakeShip), MakeShipService.ShowSupporterNamesKey,
+            SupporterNamesBox.IsChecked ?? true);
     }
 
     public override bool UpdateValueSettings(AppDbContext db) {
