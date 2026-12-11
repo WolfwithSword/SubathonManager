@@ -403,6 +403,7 @@ public class GoAffProServiceTests {
 
         Assert.True(queries.Count >= 3, $"expected at least 3 order polls, got {queries.Count}");
 
+        Assert.All(queries, query => Assert.Contains("site_ids=132230", query));
         Assert.Contains("created_at_min", queries[0]);
         Assert.DoesNotContain("since_id", queries[0]);
 

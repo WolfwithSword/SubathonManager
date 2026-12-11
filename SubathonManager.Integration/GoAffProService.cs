@@ -4,6 +4,7 @@ using System.Text.Json;
 using GoAffPro.Client;
 using GoAffPro.Client.Generated.Models;
 using GoAffPro.Client.Generated.User.Sites;
+using OrderFields = GoAffPro.Client.Generated.User.Feed.Orders.GetFieldsQueryParameterType;
 using Microsoft.Extensions.Logging;
 using SubathonManager.Core;
 using SubathonManager.Core.Enums;
@@ -193,6 +194,15 @@ public class GoAffProService(
             catch (OperationCanceledException) {
                 break;
             }
+            catch (ErrorResponse e) {
+                logger?.LogWarning("[GoAffPro] Failed to poll for orders: {Status} {Error} {Message}",
+                    e.ResponseStatusCode, e.Error, e.Message);
+
+                if (e.ResponseStatusCode == 401) {
+                    _ = Task.Run(() => ReconnectCheck(CancellationToken.None), CancellationToken.None);
+                    break;
+                }
+            }
             catch (Exception e) {
                 logger?.LogWarning(e, "[GoAffPro] Failed to poll for orders");
             }
@@ -212,6 +222,8 @@ public class GoAffProService(
         string? sinceId, CancellationToken ct, DateTimeOffset? createdAtMax = null) {
         List<UserOrderFeedItem> all = new();
         var offset = 0;
+        string siteIds = string.Join(",", _siteIds);
+        if (siteIds.Length == 0) return all;
 
         for (var page = 0; page < MaxPagesPerPoll; page++) {
             ct.ThrowIfCancellationRequested();
@@ -219,6 +231,8 @@ public class GoAffProService(
             UserOrderFeedResponse? response = await client.Api.User.Feed.Orders.GetAsync(reqConfig => {
                 reqConfig.QueryParameters.Limit = PageSize;
                 reqConfig.QueryParameters.Offset = pageOffset;
+                reqConfig.QueryParameters.SiteIds = siteIds;
+                reqConfig.QueryParameters.FieldsAsGetFieldsQueryParameterType = Enum.GetValues<OrderFields>();
                 if (createdAtMin.HasValue) reqConfig.QueryParameters.CreatedAtMin = createdAtMin.Value;
                 if (createdAtMax.HasValue) reqConfig.QueryParameters.CreatedAtMax = createdAtMax.Value;
                 if (!string.IsNullOrWhiteSpace(sinceId)) reqConfig.QueryParameters.SinceId = sinceId;
