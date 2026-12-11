@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
 using SubathonManager.Core;
+using SubathonManager.Core.Http;
 using SubathonManager.Core.Interfaces;
 using SubathonManager.Core.Security;
 using SubathonManager.Core.Security.Interfaces;
@@ -58,7 +59,7 @@ public static class ServiceRegistration {
         // Order Sales //
         services.AddSingleton<GoAffProService>();
         services.AddHttpClient(nameof(MakeShipService)).SetHandlerLifetime(Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(() => new MakeShipService.FingerprintHandler());
+            .ConfigurePrimaryHttpMessageHandler(() => new FingerprintHandler());
         services.AddSingleton<MakeShipService>();
         services.AddHttpClient(nameof(JuniperService)).SetHandlerLifetime(Timeout.InfiniteTimeSpan);
         services.AddSingleton<JuniperService>();

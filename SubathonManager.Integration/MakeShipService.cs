@@ -2,7 +2,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using HttpCloak;
 using Microsoft.Extensions.Logging;
 using SubathonManager.Core;
 using SubathonManager.Core.Enums;
@@ -659,7 +658,8 @@ public partial class MakeShipService(
             }
 
             if (!response.IsSuccessStatusCode) {
-                logger?.LogDebug("[MakeShip] {Status} from {Url}", response.StatusCode, url);
+                if (logger != null && logger.IsEnabled(LogLevel.Debug))
+                    logger?.LogDebug("[MakeShip] {Status} from {Url}", response.StatusCode, url);
                 return null;
             }
 
@@ -676,17 +676,20 @@ public partial class MakeShipService(
     }
 
     private static string? MatchFirst(string input, params Regex[] regexes) {
-        return (from regex in regexes select regex.Match(input) 
-            into match where match.Success select match.Groups[1].Value).FirstOrDefault();
+        return (from regex in regexes
+            select regex.Match(input)
+            into match
+            where match.Success
+            select match.Groups[1].Value).FirstOrDefault();
     }
 
     private static JsonElement? FindProperty(JsonElement element, string name, int depth = 3) {
         if (element.ValueKind != JsonValueKind.Object || depth < 0) return null;
         if (element.TryGetProperty(name, out JsonElement direct)) return direct;
-        foreach (JsonProperty child in element.EnumerateObject().Where(
-                     child => child.Value.ValueKind == JsonValueKind.Object)) {
-            if (FindProperty(child.Value, name, depth - 1) is { } found) return found;
-        }
+        foreach (JsonProperty child in element.EnumerateObject()
+                     .Where(child => child.Value.ValueKind == JsonValueKind.Object))
+            if (FindProperty(child.Value, name, depth - 1) is { } found)
+                return found;
 
         return null;
     }
@@ -707,37 +710,4 @@ public partial class MakeShipService(
         int? Pledges,
         string? Handle,
         int? TotalSold);
-
-    [ExcludeFromCodeCoverage]
-    public sealed class FingerprintHandler : HttpMessageHandler {
-        private readonly Session _session = new(
-            OperatingSystem.IsWindows() ? Presets.ChromeLatestWindows
-            : OperatingSystem.IsMacOS() ? Presets.ChromeLatestMacOS
-            : OperatingSystem.IsLinux() ? Presets.ChromeLatestLinux
-            : Presets.ChromeLatest);
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
-            CancellationToken ct) {
-            if (request.Method != HttpMethod.Get)
-                throw new NotSupportedException($"{nameof(FingerprintHandler)} only sends GET requests");
-
-            Response reply;
-            try {
-                reply = await _session.GetAsync(request.RequestUri!.ToString(), cancellationToken: ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException) {
-                throw new HttpRequestException(ex.Message, ex);
-            }
-
-            return new HttpResponseMessage((HttpStatusCode)reply.StatusCode) {
-                Content = new StringContent(reply.Text ?? ""),
-                RequestMessage = request
-            };
-        }
-
-        protected override void Dispose(bool disposing) {
-            if (disposing) _session.Dispose();
-            base.Dispose(disposing);
-        }
-    }
 }
