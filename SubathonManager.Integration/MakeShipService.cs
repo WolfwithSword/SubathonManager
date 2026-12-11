@@ -710,7 +710,11 @@ public partial class MakeShipService(
 
     [ExcludeFromCodeCoverage]
     public sealed class FingerprintHandler : HttpMessageHandler {
-        private readonly Session _session = new(Presets.Chrome143Windows);
+        private readonly Session _session = new(
+            OperatingSystem.IsWindows() ? Presets.ChromeLatestWindows
+            : OperatingSystem.IsMacOS() ? Presets.ChromeLatestMacOS
+            : OperatingSystem.IsLinux() ? Presets.ChromeLatestLinux
+            : Presets.ChromeLatest);
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
             CancellationToken ct) {

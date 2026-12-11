@@ -76,7 +76,7 @@
         <TextBlock FontSize="11" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    Margin="0,0,0,6" TextWrapping="Wrap"
                    ToolTip.Tip="Petitions must be a valid petition Url. Product pages must be for an active and valid campaign Url - permanent products are invalid."
-                   Text="Paste your MakeShip Petition or Product page Url" />
+                   Text="Paste your MakeShip Petition or Product page Url. Petitions refresh every 5m, Campaigns every 15m." />
 
         <components:TrackedValueRowsControl x:Name="TrackingRows" />
     </StackPanel>
