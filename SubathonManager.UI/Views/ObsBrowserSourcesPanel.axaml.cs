@@ -93,7 +93,7 @@ public partial class ObsBrowserSourcesPanel : UserControl {
 
             PanelStatusText.Text = "Loading...";
 
-            if (!ServiceManager.OBS.HelperScriptActive)
+            if (!ServiceManager.OBS.CanSetBlendMethod)
                 ServiceManager.OBS.RecheckHelperScript();
 
             var config = AppServices.Provider.GetRequiredService<IConfig>();
@@ -108,7 +108,7 @@ public partial class ObsBrowserSourcesPanel : UserControl {
                 routeNames = await db.Routes.ToDictionaryAsync(r => r.Id, r => r.Name);
             }
 
-            bool scriptActive = ServiceManager.OBS.HelperScriptActive;
+            bool scriptActive = ServiceManager.OBS.CanSetBlendMethod;
             List<ObsBrowserSourceCard> ordered = cards.OrderBy(c => c.SceneName).ThenBy(c => c.SourceName).ToList();
 
             if (scriptActive == _lastScriptStatus && ordered.SequenceEqual(_lastCards)) {
@@ -249,7 +249,7 @@ public partial class ObsBrowserSourcesPanel : UserControl {
         controls.Children.Add(heightBox);
         controls.Children.Add(applySizeBtn);
 
-        bool scriptActive = ServiceManager.OBS.HelperScriptActive;
+        bool scriptActive = ServiceManager.OBS.CanSetBlendMethod;
         var srgbCheck = new CheckBox {
             Content = "SRGB Off",
             FontSize = 12,

@@ -13,6 +13,7 @@ using SubathonManager.Core.Enums;
 using SubathonManager.Core.Events;
 using SubathonManager.Core.Models;
 using SubathonManager.Core.Objects;
+using SubathonManager.UI.Services;
 
 namespace SubathonManager.UI;
 
@@ -260,6 +261,8 @@ public partial class MainWindow {
         bool wsUp = webSocket?.Status == true;
         item.Items.Add(MakeLeafItem("WebSocket",
             wsUp ? StatusUpBrush : StatusDownBrush, null, SubathonEventSource.OBS));
+
+        if (ServiceManager.OBS.NativeBlendMethod) return item;
 
         bool helperUp = helper?.Status == true;
         string helperLabel = helperUp && !string.IsNullOrWhiteSpace(helper!.Detail)

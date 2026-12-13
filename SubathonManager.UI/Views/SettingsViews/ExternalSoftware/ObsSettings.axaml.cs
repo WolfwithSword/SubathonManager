@@ -43,6 +43,8 @@ public partial class ObsSettings : SettingsControl {
     }
 
     private void UpdateScriptStatus(bool active) {
+        HelperScriptRow.IsVisible = !ServiceManager.OBS.NativeBlendMethod;
+
         if (active) {
             string? loaded = ServiceManager.OBS.HelperScriptVersion;
             string? expected = OBSService.ExpectedHelperScriptVersion;

@@ -72,6 +72,11 @@ public partial class OBSService : IAppService, IActionStepRunner {
 
     public bool HelperScriptActive { get; private set; }
 
+    // obs-websocket 5.8.0+, lua script becomes deprecated
+    public bool NativeBlendMethod { get; private set; }
+
+    public bool CanSetBlendMethod => NativeBlendMethod || HelperScriptActive;
+
     public string? HelperScriptVersion { get; private set; }
 
     public bool HelperScriptOutdated =>
@@ -192,7 +197,16 @@ public partial class OBSService : IAppService, IActionStepRunner {
         IntegrationEvents.RaiseConnectionUpdate(SubathonEventSource.OBS, "OBS", true, "WebSocket");
 
         _ = Task.Run(async () => {
-            await CheckHelperScriptAsync(true);
+            NativeBlendMethod = AvailableRequests().Contains("SetSceneItemBlendMethod");
+            if (NativeBlendMethod) {
+                _logger?.LogInformation("[OBSService] Native blend method requests available, helper script is not needed");
+                HelperScriptStatusChanged?.Invoke(true);
+                BroadcastHelperScriptStatus();
+            }
+            else {
+                await CheckHelperScriptAsync(true);
+            }
+
             await RunStartupBrowserSourceRefreshAsync();
         });
     }
@@ -228,6 +242,8 @@ public partial class OBSService : IAppService, IActionStepRunner {
     }
 
     private void OnDisconnected(object? sender, ObsDisconnectionInfo e) {
+        NativeBlendMethod = false;
+
         if (HelperScriptActive) {
             HelperScriptActive = false;
             HelperScriptVersion = null;
@@ -278,6 +294,8 @@ public partial class OBSService : IAppService, IActionStepRunner {
     }
 
     private Task CheckHelperScriptAsync(bool force = false) {
+        if (NativeBlendMethod) return Task.CompletedTask;
+
         lock (_scriptCheckLock) {
             if (_scriptCheckTask is { IsCompleted: false } inFlight) return inFlight;
             if (!force && DateTime.UtcNow - _lastScriptCheckedAt < ScriptCheckMinInterval)
@@ -395,7 +413,7 @@ public partial class OBSService : IAppService, IActionStepRunner {
     }
 
     public async Task TryApplyHelperTweaksAsync() {
-        if (!_obs.IsConnected) return;
+        if (!_obs.IsConnected || NativeBlendMethod) return;
         if (!HelperScriptActive) await CheckHelperScriptAsync();
         if (!HelperScriptActive) {
             _logger?.LogDebug("[OBSService] Skipping helper tweaks - script not loaded in OBS");
@@ -514,7 +532,11 @@ public partial class OBSService : IAppService, IActionStepRunner {
                 }
 
             bool? srgbOff = null;
-            if (settings["subathon_blend_states"] is JObject states) {
+            if (NativeBlendMethod) {
+                var method = item?["sceneItemBlendMethod"]?.ToString();
+                if (method != null) srgbOff = method == "OBS_BLEND_METHOD_SRGB_OFF";
+            }
+            else if (settings["subathon_blend_states"] is JObject states) {
                 var state = states[$"{sceneName}|{itemId}"]?.ToString();
                 if (state == "srgb_off") srgbOff = true;
                 else if (state == "default") srgbOff = false;
@@ -605,6 +627,11 @@ public partial class OBSService : IAppService, IActionStepRunner {
     public async Task RequestBlendMethodAsync(string sourceName, string sceneName, int sceneItemId, bool srgbOff) {
         if (!_obs.IsConnected) return;
         try {
+            if (NativeBlendMethod) {
+                SetSceneItemBlendMethod(sceneName, sceneItemId, srgbOff);
+                return;
+            }
+
             _obs.SendRequest("SetInputSettings", new JObject {
                 ["inputName"] = sourceName,
                 ["inputSettings"] = new JObject {
@@ -622,6 +649,14 @@ public partial class OBSService : IAppService, IActionStepRunner {
         catch (Exception ex) {
             _logger?.LogWarning(ex, "[OBSService] RequestBlendMethod failed for '{Source}'", sourceName);
         }
+    }
+
+    private void SetSceneItemBlendMethod(string sceneName, int sceneItemId, bool srgbOff) {
+        _obs.SendRequest("SetSceneItemBlendMethod", new JObject {
+            ["sceneName"] = sceneName,
+            ["sceneItemId"] = sceneItemId,
+            ["sceneItemBlendMethod"] = srgbOff ? "OBS_BLEND_METHOD_SRGB_OFF" : "OBS_BLEND_METHOD_DEFAULT"
+        });
     }
 
     public async Task AddBrowserSource(
@@ -645,11 +680,20 @@ public partial class OBSService : IAppService, IActionStepRunner {
             ["shutdown"] = false,
             ["is_local_file"] = false,
             ["css"] = "body { background-color: rgba(0, 0, 0, 0); margin: 0px auto; overflow: hidden; }",
-            [ManagedMarkerKey] = true,
-            ["subathon_blend_request"] = new JObject { ["method"] = "srgb_off" }
+            [ManagedMarkerKey] = true
         };
+        if (!NativeBlendMethod)
+            settings["subathon_blend_request"] = new JObject { ["method"] = "srgb_off" };
 
-        _obs.CreateInput(sceneName, finalName, "browser_source", settings, true);
+        int sceneItemId = _obs.CreateInput(sceneName, finalName, "browser_source", settings, true);
+        if (NativeBlendMethod)
+            try {
+                SetSceneItemBlendMethod(sceneName, sceneItemId, true);
+            }
+            catch (Exception ex) {
+                _logger?.LogWarning(ex, "[OBSService] SetSceneItemBlendMethod failed for '{Source}'", finalName);
+            }
+
         await Task.Delay(500);
         if (fitToScreen)
             try {

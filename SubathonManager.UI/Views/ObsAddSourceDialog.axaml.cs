@@ -28,6 +28,7 @@ public partial class ObsAddSourceDialog : Window {
         _url = url;
 
         SourceNameBox.Text = $"[SMO] - {route.Name}";
+        SrgbOff.IsVisible = !ServiceManager.OBS.CanSetBlendMethod;
 
         List<string> sorted = scenes.OrderBy(s => s).ToList();
         SceneComboBox.ItemsSource = sorted;

@@ -33,7 +33,7 @@
             <TextBlock Text="(leave blank if none)" VerticalAlignment="Center" FontSize="11"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
         </StackPanel>
-        <StackPanel Orientation="Horizontal" Margin="0 4 0 6">
+        <StackPanel x:Name="HelperScriptRow" Orientation="Horizontal" Margin="0 4 0 6">
             <TextBlock Text="Helper Script:" Width="120" VerticalAlignment="Center"
                        ToolTip.Tip="A Lua script for OBS that lets SubathonManager have a better integration and allows advanced source edits (e.g. setting Blending Method to 'SRGB Off' on browser sources it creates)." />
             <TextBlock x:Name="ScriptStatusText" Text="Unknown" VerticalAlignment="Center" FontSize="12"
