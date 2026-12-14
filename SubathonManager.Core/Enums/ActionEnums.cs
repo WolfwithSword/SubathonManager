@@ -368,7 +368,11 @@ public enum ActionVariable {
 
     [ActionVariableMeta(Token = "now", Group = "Action", ValueType = "text",
         Description = "Local date and time the step ran, e.g. 2026-10-02 18:30:00")]
-    Now
+    Now,
+    
+    [ActionVariableMeta(Token = "timer_capped", Group = "Timer", ValueType = "true/false",
+        Description = "Whether the end date or max time cap is in effect")]
+    TimerCapped
 }
 
 [ExcludeFromCodeCoverage]

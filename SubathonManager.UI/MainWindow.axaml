@@ -91,7 +91,7 @@
                                         </Popup>
                                     </Panel>
                                     <Panel>
-                                        <Button x:Name="CapBtn" Click="CapBtn_Click" ToolTip.Tip="Set End Date (Cap)"
+                                        <Button x:Name="CapBtn" Click="CapBtn_Click" ToolTip.Tip="Set Cap"
                                                 Width="30" Height="30" Margin="0,2,8,5" Padding="2">
                                             <ctl:SymIcon x:Name="CapIcon" Glyph="Flag20" />
                                         </Button>
@@ -102,7 +102,7 @@
                                                     BorderBrush="{DynamicResource ControlElevationBorderBrush}"
                                                     BorderThickness="1" CornerRadius="8" Padding="14">
                                                 <StackPanel Width="300">
-                                                    <TextBlock Text="Set end date / cap" FontSize="14"
+                                                    <TextBlock Text="Set end date or max time cap" FontSize="14"
                                                                FontWeight="SemiBold" Margin="0,0,0,10" />
                                                     <TextBlock x:Name="CapCurrentLabel" Text="No cap set" FontSize="12"
                                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
@@ -136,6 +136,29 @@
                                                         <Button x:Name="SetCapBtn" Content="Set Cap" Classes="accent"
                                                                 Width="80" Height="30"
                                                                 Click="SetCap_Click" />
+                                                    </StackPanel>
+                                                    <StackPanel x:Name="TimeCapSection">
+                                                        <Separator Margin="0,12" />
+                                                        <TextBlock x:Name="TimeCapCurrentLabel" Text="No max time set"
+                                                                   FontSize="12" Margin="0,0,0,10"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                        <TextBlock Text="Max time (incl. initial time)" FontSize="11"
+                                                                   Margin="0,0,0,3"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                        <TextBox x:Name="TimeCapInput" Height="34" Margin="0,0,0,4"
+                                                                 PlaceholderText="100h"
+                                                                 TextChanged="TimeCapInput_TextChanged" />
+                                                        <TextBlock x:Name="TimeCapValidationMsg" Text="" FontSize="11"
+                                                                   Foreground="OrangeRed"
+                                                                   Margin="0,2,0,8" TextWrapping="Wrap" />
+                                                        <StackPanel Orientation="Horizontal"
+                                                                    HorizontalAlignment="Right">
+                                                            <Button Content="Clear" Width="72" Height="30"
+                                                                    Margin="0,0,8,0" Click="ClearTimeCap_Click" />
+                                                            <Button x:Name="SetTimeCapBtn" Content="Set Cap"
+                                                                    Classes="accent" Width="80" Height="30"
+                                                                    Click="SetTimeCap_Click" />
+                                                        </StackPanel>
                                                     </StackPanel>
                                                 </StackPanel>
                                             </Border>
@@ -182,8 +205,11 @@
                                                     <StackPanel Width="240">
                                                         <TextBlock Text="Subathon Stats" FontSize="14"
                                                                    FontWeight="SemiBold" Margin="0,0,0,10" />
+                                                        <TextBlock x:Name="StatsCapStatus" Foreground="Orange"
+                                                                   FontWeight="SemiBold" Margin="0,0,0,6"
+                                                                   IsVisible="False" />
                                                         <Grid ColumnDefinitions="*,Auto"
-                                                              RowDefinitions="Auto,Auto,Auto">
+                                                              RowDefinitions="Auto,Auto,Auto,Auto,Auto">
                                                             <TextBlock Grid.Row="0" Grid.Column="0" Text="Elapsed Time"
                                                                        VerticalAlignment="Center" Margin="0,5" />
                                                             <TextBlock Grid.Row="0" Grid.Column="1"
@@ -201,6 +227,20 @@
                                                                        VerticalAlignment="Center" Margin="0,5" />
                                                             <TextBlock Grid.Row="2" Grid.Column="1"
                                                                        x:Name="StatsTotalEvents" Text="-"
+                                                                       FontWeight="SemiBold"
+                                                                       HorizontalAlignment="Right" Margin="0,5" />
+                                                            <TextBlock Grid.Row="3" Grid.Column="0"
+                                                                       x:Name="StatsCapRoomLabel" Text="Left Until Max Total"
+                                                                       VerticalAlignment="Center" Margin="0,5" />
+                                                            <TextBlock Grid.Row="3" Grid.Column="1"
+                                                                       x:Name="StatsCapRoom" Text="-"
+                                                                       FontWeight="SemiBold"
+                                                                       HorizontalAlignment="Right" Margin="0,5" />
+                                                            <TextBlock Grid.Row="4" Grid.Column="0"
+                                                                       x:Name="StatsUncappedLabel" Text="Uncapped Remaining"
+                                                                       VerticalAlignment="Center" Margin="0,5" />
+                                                            <TextBlock Grid.Row="4" Grid.Column="1"
+                                                                       x:Name="StatsUncapped" Text="-"
                                                                        FontWeight="SemiBold"
                                                                        HorizontalAlignment="Right" Margin="0,5" />
                                                         </Grid>

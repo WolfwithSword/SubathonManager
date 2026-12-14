@@ -349,6 +349,9 @@ namespace SubathonManager.Data.Migrations
                     b.Property<DateTime?>("CapDateTime")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("CapMilliseconds")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Currency")
                         .HasColumnType("TEXT");
 

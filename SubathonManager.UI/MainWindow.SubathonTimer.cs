@@ -84,18 +84,24 @@ public partial class MainWindow {
             PauseButtonBorder.BorderBrush = subathon.IsPaused ? PausedBorderBrush : Brushes.Transparent;
             LockButtonBorder.BorderBrush = subathon.IsLocked ? LockedBorderBrush : Brushes.Transparent;
 
-            string capGlyph = subathon.CapDateTime.HasValue && subathon.CapDateTime > DateTime.Now
+            string capGlyph = (subathon.CapDateTime.HasValue && subathon.CapDateTime > DateTime.Now) ||
+                              subathon.HasTimeCap()
                 ? "Flag20"
                 : "FlagOff20";
             if (CapIcon.Glyph != capGlyph) CapIcon.Glyph = capGlyph;
 
             bool capInEffect = subathon.IsCapInEffect();
             if (_capInEffect == capInEffect) return;
+
             _capInEffect = capInEffect;
-            if (capInEffect)
+            if (capInEffect) {
                 CapIcon.Foreground = Brushes.Orange;
-            else
+                TimerValue.Foreground = Brushes.Orange;
+            }
+            else {
                 CapIcon.SetDynamicResource(ForegroundProperty, "TextFillColorPrimaryBrush");
+                TimerValue.ClearValue(TextBlock.ForegroundProperty);
+            }
         });
     }
 

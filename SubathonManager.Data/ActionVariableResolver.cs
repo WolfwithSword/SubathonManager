@@ -73,6 +73,7 @@ public static class ActionVariableResolver {
             ActionVariable.TimerPaused => Bool(subathon.IsPaused),
             ActionVariable.TimerLocked => Bool(subathon.IsLocked),
             ActionVariable.TimerReversed => Bool(subathon.IsSubathonReversed()),
+            ActionVariable.TimerCapped => Bool(subathon.IsCapInEffect()),
             ActionVariable.MultiplierActive => Bool(running),
             ActionVariable.MultiplierAmount => running
                 ? multiplier.Multiplier.ToString(CultureInfo.InvariantCulture) : "1",

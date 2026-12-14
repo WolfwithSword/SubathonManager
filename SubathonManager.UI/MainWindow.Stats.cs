@@ -35,6 +35,27 @@ public partial class MainWindow {
             StatsTotalAccumulated.Text = FormatTimeSpan(totalAccumulated);
         }
 
+        bool timeCapped = subathon.IsTimeCapInEffect();
+        bool dateCapped = subathon.IsDateCapInEffect();
+        StatsCapStatus.IsVisible = timeCapped || dateCapped;
+        StatsCapStatus.Text = (timeCapped, dateCapped) switch {
+            (true, true) => "Max time and end date caps reached",
+            (true, false) => "Max time cap reached",
+            _ => "End date cap reached"
+        };
+
+        bool hasTimeCap = subathon.HasTimeCap();
+        StatsCapRoomLabel.IsVisible = StatsCapRoom.IsVisible = hasTimeCap;
+        if (hasTimeCap)
+            StatsCapRoom.Text = FormatTimeSpan(TimeSpan.FromMilliseconds(
+                Math.Max(0, subathon.CapMilliseconds!.Value - subathon.MillisecondsCumulative)));
+
+        bool showUncapped = StatsCapStatus.IsVisible && !subathon.IsSubathonReversed();
+        StatsUncappedLabel.IsVisible = StatsUncapped.IsVisible = showUncapped;
+        if (showUncapped)
+            StatsUncapped.Text = FormatTimeSpan(TimeSpan.FromMilliseconds(
+                Math.Max(0, subathon.MillisecondsCumulative - subathon.MillisecondsElapsed)));
+
         int eventCount = db.SubathonEvents.Count(ev => ev.SubathonId == subathon.Id &&
                                                        ev.Command == SubathonCommandType.None &&
                                                        ev.Source != SubathonEventSource.Simulated);

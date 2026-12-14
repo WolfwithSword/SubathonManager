@@ -17,6 +17,7 @@ namespace SubathonManager.Services;
 // We don't need one of these for Subathon updates, because those fire every second anyways
 
 public class EventService : IDisposable, IAppService {
+    private const int TotalsEveryEvents = 5;
     private readonly IConfig _config;
     private readonly CancellationTokenSource _cts = new();
     private readonly CurrencyService _currencyService;
@@ -25,11 +26,9 @@ public class EventService : IDisposable, IAppService {
     private readonly ILogger<EventService>? _logger;
     private readonly PriorityQueue<SubathonEvent, DateTime> _queue = new();
     private readonly SemaphoreSlim _signal = new(0);
-    private Task? _processingTask;
-
-    private const int TotalsEveryEvents = 5;
-    private bool _totalsDirty;
     private int _eventsSinceTotals;
+    private Task? _processingTask;
+    private bool _totalsDirty;
 
     public EventService(IDbContextFactory<AppDbContext> factory, ILogger<EventService>? logger, IConfig config,
         CurrencyService currencyService) {
@@ -98,7 +97,7 @@ public class EventService : IDisposable, IAppService {
 
                 if (next == null) continue;
                 try {
-                    (bool wasEffective, bool dupeUneeded) = await ProcessSubathonEvent(next, deferTotals: true);
+                    (bool wasEffective, bool dupeUneeded) = await ProcessSubathonEvent(next, true);
                     if (!dupeUneeded)
                         SubathonEvents.RaiseSubathonEventProcessed(next, wasEffective);
                 }
@@ -140,8 +139,7 @@ public class EventService : IDisposable, IAppService {
     }
 
     // effective, dupe-was-processed. deferTotals leaves the totals recalc to the event loop
-    public async Task<(bool, bool)> ProcessSubathonEvent(SubathonEvent ev, bool deferTotals = false)
-    {
+    public async Task<(bool, bool)> ProcessSubathonEvent(SubathonEvent ev, bool deferTotals = false) {
         await using AppDbContext db = await _factory.CreateDbContextAsync();
         SubathonData? subathon = await db.SubathonDatas.Include(s => s.Multiplier)
             .FirstOrDefaultAsync(s => s.IsActive);
@@ -511,6 +509,11 @@ public class EventService : IDisposable, IAppService {
                         "UPDATE SubathonDatas SET MillisecondsCumulative = MillisecondsElapsed + {1} WHERE IsActive = 1 AND Id = {0}",
                         subathon.Id, ev.SecondsValue! * 1000);
 
+                if (subathon.HasTimeCap() &&
+                    subathon.MillisecondsElapsed + ev.SecondsValue! * 1000 > subathon.CapMilliseconds)
+                    _logger?.LogWarning(
+                        "Set Time goes past the max time cap, timer will show the capped time. Adjust the cap manually if this is not desired.");
+
                 break;
             case SubathonCommandType.AddTime:
                 ranCmd = await db.Database.ExecuteSqlRawAsync(
@@ -650,7 +653,8 @@ public class EventService : IDisposable, IAppService {
         await using AppDbContext db = await _factory.CreateDbContextAsync();
         SubathonEvent? ev = await db.SubathonEvents.FirstOrDefaultAsync(e => e.Id == id && e.EventType == type);
         if (ev == null) {
-            _logger?.LogDebug("Cancelled {EventType} {Reference} was never tracked, nothing to remove", type, reference);
+            _logger?.LogDebug("Cancelled {EventType} {Reference} was never tracked, nothing to remove", type,
+                reference);
             return false;
         }
 
@@ -717,7 +721,8 @@ public class EventService : IDisposable, IAppService {
         // this is acceptable for now, as it can resync properly on toggle
         (bool asDono, double modifier) = Utils.GetAltCurrencyUseAsDonation(_config, ev.EventType);
         if (asDono)
-            moneyToRemove += await _currencyService.ConvertAsync(Math.Round(Utils.ParseAmount(ev.Value) * modifier / 100, 2),
+            moneyToRemove += await _currencyService.ConvertAsync(
+                Math.Round(Utils.ParseAmount(ev.Value) * modifier / 100, 2),
                 "USD",
                 _config.Get("Currency", "Primary", "USD"));
 
@@ -798,7 +803,8 @@ public class EventService : IDisposable, IAppService {
                 pointsToRemove += (int)ev.GetFinalPointsValue();
                 if (ev.EventType.IsCurrencyDonation()) {
                     moneyToRemove +=
-                        await _currencyService.ConvertAsync(Utils.ParseAmount(ev.Value), ev.Currency!, subathon.Currency!);
+                        await _currencyService.ConvertAsync(Utils.ParseAmount(ev.Value), ev.Currency!,
+                            subathon.Currency!);
                 }
                 else if (Utils.IsCommissionAsDonation(_config, ev)
                          && !string.IsNullOrWhiteSpace(ev.SecondaryValue) &&

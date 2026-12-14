@@ -30,26 +30,42 @@ public class SubathonData {
 
     public DateTime? CapDateTime { get; set; } = null;
 
+    // cap by max total time added (+initial), 0/null = none. ignored in reverse mode
+    public long? CapMilliseconds { get; set; } = null;
+
     public bool IsSubathonReversed() {
         return ReversedTime ?? false;
     }
 
-    public bool IsCapInEffect() {
-        if (CapDateTime == null) return false;
-        long value = 0;
+    public bool HasTimeCap() {
+        return CapMilliseconds > 0 && !IsSubathonReversed();
+    }
+
+    private long EffectiveMillisecondsCumulative() {
+        return HasTimeCap() ? Math.Min(MillisecondsCumulative, CapMilliseconds!.Value) : MillisecondsCumulative;
+    }
+
+    private long MillisecondsRemainingUncapped() {
         if (IsSubathonReversed())
-            value = MillisecondsCumulative + MillisecondsElapsed;
-        else
-            value = MillisecondsCumulative - MillisecondsElapsed;
-        return CapDateTime.Value < DateTime.Now + TimeSpan.FromMilliseconds(value);
+            return MillisecondsCumulative + MillisecondsElapsed;
+        return EffectiveMillisecondsCumulative() - MillisecondsElapsed;
+    }
+
+    public bool IsTimeCapInEffect() {
+        return HasTimeCap() && MillisecondsCumulative >= CapMilliseconds!.Value;
+    }
+
+    public bool IsDateCapInEffect() {
+        if (CapDateTime == null) return false;
+        return CapDateTime.Value < DateTime.Now + TimeSpan.FromMilliseconds(MillisecondsRemainingUncapped());
+    }
+
+    public bool IsCapInEffect() {
+        return IsTimeCapInEffect() || IsDateCapInEffect();
     }
 
     public long MillisecondsRemaining() {
-        long value = 0;
-        if (IsSubathonReversed())
-            value = MillisecondsCumulative + MillisecondsElapsed;
-        else
-            value = MillisecondsCumulative - MillisecondsElapsed;
+        long value = MillisecondsRemainingUncapped();
 
         if (CapDateTime != null) {
             double timeUntilCap = 0;

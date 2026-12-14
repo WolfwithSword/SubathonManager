@@ -7,12 +7,13 @@ namespace SubathonManager.Core.Objects;
 
 public sealed class SubathonTriggerWatcher(Action<SubathonTrigger, Dictionary<string, string>, SubathonEvent?> fire) {
     private readonly Lock _lock = new();
+    private bool _lastCapped;
+    private bool _lastEnded;
     private bool _lastLocked;
     private MultiplierSnapshot? _lastMultiplier;
     private bool _lastPaused;
-    private bool _lastEnded;
-    private Guid? _trackedSubathonId;
     private bool _started;
+    private Guid? _trackedSubathonId;
 
     public void Start() {
         Stop();
@@ -49,7 +50,8 @@ public sealed class SubathonTriggerWatcher(Action<SubathonTrigger, Dictionary<st
     private void OnSubathonDataUpdate(SubathonData subathon, DateTime timestamp) {
         var fired = new List<(SubathonTrigger, Dictionary<string, string>)>(3);
         MultiplierSnapshot? multiplier = subathon.Multiplier?.SubathonId == subathon.Id
-            ? MultiplierSnapshot.From(subathon.Multiplier) : null;
+            ? MultiplierSnapshot.From(subathon.Multiplier)
+            : null;
 
         lock (_lock) {
             if (_trackedSubathonId != subathon.Id) {
@@ -57,6 +59,7 @@ public sealed class SubathonTriggerWatcher(Action<SubathonTrigger, Dictionary<st
                 _lastPaused = subathon.IsPaused;
                 _lastLocked = subathon.IsLocked;
                 _lastEnded = HasEnded(subathon);
+                _lastCapped = subathon.IsCapInEffect();
                 _lastMultiplier = multiplier;
                 return;
             }
@@ -77,6 +80,12 @@ public sealed class SubathonTriggerWatcher(Action<SubathonTrigger, Dictionary<st
             if (ended != _lastEnded) {
                 _lastEnded = ended;
                 if (ended) fired.Add((SubathonTrigger.TimerEnded, TimerValues(subathon)));
+            }
+
+            bool capped = subathon.IsCapInEffect();
+            if (capped != _lastCapped) {
+                _lastCapped = capped;
+                if (capped) fired.Add((SubathonTrigger.TimerCapReached, CapValues(subathon)));
             }
 
             if (multiplier != null) {
@@ -177,6 +186,12 @@ public sealed class SubathonTriggerWatcher(Action<SubathonTrigger, Dictionary<st
         };
     }
 
+    private static Dictionary<string, string> CapValues(SubathonData subathon) {
+        Dictionary<string, string> values = TimerValues(subathon);
+        values["captype"] = subathon.IsTimeCapInEffect() ? "Time" : "Date";
+        return values;
+    }
+
     public static Dictionary<string, string> MultiplierValues(MultiplierSnapshot multiplier) {
         return new Dictionary<string, string> {
             ["multiplier"] = Number(multiplier.Multiplier),
@@ -227,6 +242,15 @@ public sealed class SubathonTriggerWatcher(Action<SubathonTrigger, Dictionary<st
                     ["points"] = "250",
                     ["paused"] = (trigger == SubathonTrigger.TimerPaused).ToString(),
                     ["locked"] = (trigger == SubathonTrigger.TimerLocked).ToString()
+                };
+            case SubathonTrigger.TimerCapReached:
+                return new Dictionary<string, string> {
+                    ["timeremaining"] = "12:34:56",
+                    ["secondsremaining"] = "45296",
+                    ["points"] = "250",
+                    ["paused"] = "False",
+                    ["locked"] = "False",
+                    ["captype"] = "Time"
                 };
             case SubathonTrigger.GoalCompleted:
                 return new Dictionary<string, string> {

@@ -939,6 +939,37 @@ public class ActionServiceTests {
     }
 
     [Fact]
+    public void TimerCapReached_FiresOnceWhenTimeCapTakesEffect() {
+        typeof(SubathonEvents).GetField("SubathonDataUpdate", BindingFlags.Static | BindingFlags.NonPublic)
+            ?.SetValue(null, null);
+        var fired = new List<(SubathonTrigger Trigger, Dictionary<string, string> Values)>();
+        var watcher = new SubathonTriggerWatcher((t, values, _) => fired.Add((t, values)));
+        watcher.Start();
+        try {
+            var id = Guid.NewGuid();
+            void Update(long cumulative) {
+                SubathonEvents.RaiseSubathonDataUpdate(new SubathonData {
+                    Id = id, MillisecondsCumulative = cumulative, MillisecondsElapsed = 1_000, CapMilliseconds = 60_000
+                }, DateTime.Now);
+            }
+
+            Update(30_000);
+            Update(50_000);
+            Update(60_000);
+            Update(90_000);
+
+            List<(SubathonTrigger Trigger, Dictionary<string, string> Values)> capFired = 
+                fired.Where(f => f.Trigger == SubathonTrigger.TimerCapReached).ToList();
+            (SubathonTrigger Trigger, Dictionary<string, string> Values) item = Assert.Single(capFired);
+            Assert.Equal("Time", item.Values["captype"]);
+            Assert.Equal("59", capFired[0].Values["secondsremaining"]);
+        }
+        finally {
+            watcher.Stop();
+        }
+    }
+
+    [Fact]
     public async Task PromptActions_RunOnceWhenCompleted_AndFailedOnesCanBeRetried() {
         (ActionService service, FakeRunner runner, DbContextOptions<AppDbContext> options, SqliteConnection conn) =
             await SetupAsync();

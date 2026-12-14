@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Microsoft.EntityFrameworkCore;
+using SubathonManager.Core;
 using SubathonManager.Core.Events;
 using SubathonManager.Core.Models;
 using SubathonManager.Data;
@@ -24,7 +25,6 @@ public partial class MainWindow {
             CapHourInput.Text = cap.Hour.ToString("D2");
             CapMinuteInput.Text = cap.Minute.ToString("D2");
             CapCurrentLabel.Text = $"Cap: {cap:MMM d, h:mm tt}";
-            CapIcon.Glyph = "Flag20";
         }
         else {
             CapDatePicker.SelectedDate = new DateTimeOffset(DateTime.Today);
@@ -33,7 +33,19 @@ public partial class MainWindow {
             CapCurrentLabel.Text = "No cap set";
         }
 
+        TimeCapSection.IsVisible = !subathon.IsSubathonReversed();
+        if (subathon.CapMilliseconds > 0) {
+            string cap = Utils.FormatShortDuration(TimeSpan.FromMilliseconds(subathon.CapMilliseconds.Value));
+            TimeCapInput.Text = cap;
+            TimeCapCurrentLabel.Text = $"Max time: {cap}";
+        }
+        else {
+            TimeCapInput.Text = "";
+            TimeCapCurrentLabel.Text = "No max time set";
+        }
+
         CapValidationMsg.Text = "";
+        TimeCapValidationMsg.Text = "";
         CapPopup.IsOpen = true;
     }
 
@@ -43,6 +55,10 @@ public partial class MainWindow {
 
     private void CapTime_TextChanged(object? sender, TextChangedEventArgs e) {
         ValidateCapInput();
+    }
+
+    private void TimeCapInput_TextChanged(object? sender, TextChangedEventArgs e) {
+        ValidateTimeCapInput();
     }
 
     private bool ValidateCapInput() {
@@ -76,22 +92,44 @@ public partial class MainWindow {
         return true;
     }
 
+    private bool ValidateTimeCapInput() {
+        bool valid = Utils.ParseDurationString(TimeCapInput.Text ?? "") > TimeSpan.Zero;
+        TimeCapValidationMsg.Text = valid ? "" : "Enter a duration, e.g. 100h or 4d6h.";
+        SetTimeCapBtn.IsEnabled = valid;
+        return valid;
+    }
+
     private void SetCap_Click(object? sender, RoutedEventArgs e) {
         if (!ValidateCapInput()) return;
 
         int hour = int.Parse(CapHourInput.Text!);
         int minute = int.Parse(CapMinuteInput.Text!);
         DateTime capDateTime = CapDatePicker.SelectedDate!.Value.Date.AddHours(hour).AddMinutes(minute);
+        SaveCap(subathon => subathon.CapDateTime = capDateTime);
+    }
 
+    private void ClearCap_Click(object? sender, RoutedEventArgs e) {
+        SaveCap(subathon => subathon.CapDateTime = null);
+    }
+
+    private void SetTimeCap_Click(object? sender, RoutedEventArgs e) {
+        if (!ValidateTimeCapInput()) return;
+
+        var capMs = (long)Utils.ParseDurationString(TimeCapInput.Text!).TotalMilliseconds;
+        SaveCap(subathon => subathon.CapMilliseconds = capMs);
+    }
+
+    private void ClearTimeCap_Click(object? sender, RoutedEventArgs e) {
+        SaveCap(subathon => subathon.CapMilliseconds = null);
+    }
+
+    private void SaveCap(Action<SubathonData> apply) {
         using AppDbContext db = _factory.CreateDbContext();
         SubathonData? subathon = db.SubathonDatas.FirstOrDefault(s => s.IsActive);
         if (subathon == null) return;
 
-        subathon.CapDateTime = capDateTime;
+        apply(subathon);
         db.SaveChanges();
-
-        CapCurrentLabel.Text = $"Cap: {capDateTime:MMM d, h:mm tt}";
-        CapIcon.Glyph = "Flag20";
         CapPopup.IsOpen = false;
 
         SubathonData? snapshot = db.SubathonDatas
@@ -101,18 +139,5 @@ public partial class MainWindow {
             .FirstOrDefault();
         if (snapshot != null)
             SubathonEvents.RaiseSubathonDataUpdate(snapshot, DateTime.Now);
-    }
-
-    private void ClearCap_Click(object? sender, RoutedEventArgs e) {
-        using AppDbContext db = _factory.CreateDbContext();
-        SubathonData? subathon = db.SubathonDatas.FirstOrDefault(s => s.IsActive);
-        if (subathon == null) return;
-
-        subathon.CapDateTime = null;
-        db.SaveChanges();
-
-        CapCurrentLabel.Text = "No cap set";
-        CapIcon.Glyph = "FlagOff20";
-        CapPopup.IsOpen = false;
     }
 }

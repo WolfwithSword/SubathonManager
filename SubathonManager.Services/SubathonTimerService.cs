@@ -11,6 +11,10 @@ public class SubathonTimerService(
     IDbContextFactory<AppDbContext> factory,
     ILogger<SubathonTimerService>? logger = null)
     : IDisposable, IAppService {
+    
+    private const string CappedCumulative =
+        "MIN(MillisecondsCumulative, IFNULL(NULLIF(CapMilliseconds, 0), MillisecondsCumulative))";
+
     private SubathonTickState? _cachedTickState;
 
     public async Task StartAsync(CancellationToken ct = default) {
@@ -72,7 +76,8 @@ public class SubathonTimerService(
                         time.TotalMilliseconds);
                 else
                     ran = await db.Database.ExecuteSqlRawAsync(
-                        "UPDATE SubathonDatas SET MillisecondsElapsed = MillisecondsElapsed + {0} WHERE IsActive = 1 AND IsPaused = 0 AND MillisecondsCumulative - MillisecondsElapsed > 0",
+                        "UPDATE SubathonDatas SET MillisecondsElapsed = MillisecondsElapsed + {0} WHERE IsActive = 1 AND IsPaused = 0 AND " +
+                        CappedCumulative + " - MillisecondsElapsed > 0",
                         time.TotalMilliseconds);
 
                 if (ran == 0) {
@@ -81,7 +86,9 @@ public class SubathonTimerService(
                             "UPDATE SubathonDatas SET MillisecondsElapsed = -MillisecondsCumulative WHERE IsActive = 1 AND IsPaused = 0 AND MillisecondsElapsed + MillisecondsCumulative + 1000 <= 0");
                     else
                         await db.Database.ExecuteSqlRawAsync(
-                            "UPDATE SubathonDatas SET MillisecondsElapsed = MillisecondsCumulative WHERE IsActive = 1 AND IsPaused = 0 AND MillisecondsCumulative - MillisecondsElapsed - 1000 <= 0");
+                            "UPDATE SubathonDatas SET MillisecondsElapsed = " + CappedCumulative +
+                            " WHERE IsActive = 1 AND IsPaused = 0 AND " + CappedCumulative +
+                            " - MillisecondsElapsed - 1000 <= 0");
                 }
             }
 
