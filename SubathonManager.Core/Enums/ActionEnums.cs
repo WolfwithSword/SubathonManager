@@ -38,6 +38,10 @@ public enum ActionStepType {
         Operations = [ActionOperation.Run, ActionOperation.Start], TargetLabel = "Action:")]
     RunAction = 5,
 
+    [ActionStepMeta(Label = "Match Regex", Group = "Flow", ScopeLabel = "Text:", BodyLabel = "Pattern:",
+        AllowsVariables = true, SavesOutput = true)]
+    RegexMatch = 6,
+
     [ActionStepMeta(Label = "Add Time", Group = "Subathon", DurationLabel = "Time to add:")]
     AddTime = 100,
 
@@ -369,7 +373,7 @@ public enum ActionVariable {
     [ActionVariableMeta(Token = "now", Group = "Action", ValueType = "text",
         Description = "Local date and time the step ran, e.g. 2026-10-02 18:30:00")]
     Now,
-    
+
     [ActionVariableMeta(Token = "timer_capped", Group = "Timer", ValueType = "true/false",
         Description = "Whether the end date or max time cap is in effect")]
     TimerCapped
@@ -449,6 +453,10 @@ public static partial class ActionStepTypeHelper {
 
     public static bool IsWebRequest(this ActionStepType type) {
         return Meta(type)?.IsWebRequest ?? false;
+    }
+
+    public static bool CanEscapeBody(this ActionStepType type) {
+        return type is ActionStepType.HttpPost or ActionStepType.ObsRaw;
     }
 
     public static bool SavesOutput(this ActionStepType type) {
@@ -640,9 +648,13 @@ public static partial class ActionStepTypeHelper {
         foreach (Match match in TokenRegex().Matches(text)) yield return match.Groups[1].Value;
     }
 
-    public static string ReplaceTokens(string? text, Func<string, string?> resolve) {
+    public static string ReplaceTokens(string? text, Func<string, string?> resolve,
+        Func<int, string, string>? escape = null) {
         if (string.IsNullOrEmpty(text)) return text ?? "";
-        return TokenRegex().Replace(text, m => resolve(m.Groups[1].Value) ?? m.Value);
+        return TokenRegex().Replace(text, m => {
+            if (resolve(m.Groups[1].Value) is not { } value) return m.Value;
+            return escape == null ? value : escape(m.Index, value);
+        });
     }
 
     public static bool IsValidName(string? name) {
@@ -682,16 +694,21 @@ public static partial class ActionStepTypeHelper {
         return cut < 0 ? token : token[..cut];
     }
 
-    public static string ReadJsonPath(string json, string path) {
-        JsonNode? node;
+    private static JsonNode? ParseNode(string json) {
         try {
-            node = JsonNode.Parse(json);
+            return JsonNode.Parse(json);
         }
         catch (JsonException) {
-            return "";
+            return null;
         }
+    }
+
+    public static string ReadJsonPath(string json, string path) {
+        JsonNode? node = ParseNode(json);
 
         foreach (Match part in PathPartRegex().Matches(path)) {
+            if (node is JsonValue inner && inner.TryGetValue(out string? nested)) node = ParseNode(nested);
+
             if (part.Groups[1].Success)
                 node = node is JsonObject obj ? obj[part.Groups[1].Value] : null;
             else

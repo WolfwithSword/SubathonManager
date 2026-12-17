@@ -62,6 +62,20 @@ public partial class ActionEditorWindow {
 
             IgnoreSimulatedCheck.IsChecked = step.IgnoreSimulated;
 
+            TriggerCommandPanel.IsVisible = step.Trigger == SubathonTrigger.CustomCommand;
+            TriggerCommandBox.Items.Clear();
+            if (TriggerCommandPanel.IsVisible) {
+                foreach (CustomCommand command in ServiceManager.Actions.CustomCommands)
+                    TriggerCommandBox.Items.Add(new ComboBoxItem {
+                        Content = new TextBlock { Text = $"!{command.Name}{(command.Enabled ? "" : " (off)")}" },
+                        Tag = command
+                    });
+
+                CustomCommand? picked = ServiceManager.Actions.ResolveCommand(step);
+                TriggerCommandBox.SelectedItem = TriggerCommandBox.Items.OfType<ComboBoxItem>()
+                    .FirstOrDefault(i => (i.Tag as CustomCommand)?.Id == picked?.Id);
+            }
+
             OpLabel.Text = type.GetOperationLabel();
             OpBox.Items.Clear();
             foreach (ActionOperation op in type.GetOps())
@@ -86,10 +100,15 @@ public partial class ActionEditorWindow {
 
             BodyLabel.Text = type.GetBodyLabel() ?? "";
             BodyBox.Text = step.Body ?? "";
+            EscapeBodyCheck.IsVisible = type.CanEscapeBody();
+            EscapeBodyCheck.IsChecked = step.EscapeBody;
+            EncodeUrlCheck.IsVisible = type.IsWebRequest();
+            EncodeUrlCheck.IsChecked = step.EncodeUrl;
             VariablesHint.IsVisible = type.AllowsVariables();
 
             WebPanel.IsVisible = type.IsWebRequest();
             OutputPanel.IsVisible = type.SavesOutput();
+            OutputLabel.Text = type == ActionStepType.RegexMatch ? "Save match as:" : "Save response as (optional):";
             HeadersBox.Text = step.Headers ?? "";
 
             AuthBox.Items.Clear();
@@ -138,10 +157,12 @@ public partial class ActionEditorWindow {
                 : step.Type.GetBodyLabel() ?? "";
 
         string? output = step.OutputVariable;
-        OutputHint.Text = string.IsNullOrEmpty(output)
-            ? "Name it to use the response in later steps"
-            : $"Later steps can use %{output}% response, %{output}.some.path[0]% to read into JSON, " +
-              $"and %{output}{ActionService.StatusSuffix}% (status code, 0 if it could not connect)";
+        OutputHint.Text = step.Type == ActionStepType.RegexMatch
+            ? string.Join(", ", step.OutputTokens().Select(t => $"%{t}%"))
+            : string.IsNullOrEmpty(output)
+                ? "Name it to use the response in later steps"
+                : $"Later steps can use %{output}% response, %{output}.some.path[0]% to read into JSON, " +
+                  $"and %{output}{ActionService.StatusSuffix}% (status code, 0 if it could not connect)";
 
         StepError.Text = step.IsValid(out string error) ? "" : error;
         StepWarning.Text = SelectedNode is { } node ? string.Join("\n", StepWarnings(node)) : "";
@@ -157,6 +178,13 @@ public partial class ActionEditorWindow {
                 yield return $"Self-Run detected - Will run at most {ActionService.MaxActionDepth}x deep";
             else if (target is { Disabled: true } && node.Step.Type == ActionStepType.RunAction)
                 yield return "Action is currently disabled - it will not run unless enabled";
+        }
+
+        if (node.Step is { Type: ActionStepType.Trigger, Trigger: SubathonTrigger.CustomCommand, Target.Length: > 0 }) {
+            CustomCommand? command = ServiceManager.Actions.ResolveCommand(node.Step);
+
+            if (command == null) yield return "Command not found in custom commands";
+            else if (!command.Enabled) yield return "Command is currently disabled - it will not run unless enabled";
         }
 
         if (!node.Step.Type.AllowsVariables()) yield break;
@@ -227,6 +255,11 @@ public partial class ActionEditorWindow {
             node.Step.EventTypes = picked.Count == 0 ? null : picked;
             node.Step.IgnoreSimulated = IgnoreSimulatedCheck.IsChecked == true;
         }
+        else if (node.Step.Trigger == SubathonTrigger.CustomCommand
+                 && (TriggerCommandBox.SelectedItem as ComboBoxItem)?.Tag is CustomCommand command) {
+            node.Step.Target = $"{command.Id}";
+            node.Step.TargetName = command.Name;
+        }
 
         RefreshFieldVisibility(node.Step);
         RefreshNodes();
@@ -239,6 +272,10 @@ public partial class ActionEditorWindow {
         node.Inputs = MultipleInputsCheck.IsChecked == true ? ActionInputMode.Multiple : ActionInputMode.Wait;
         RefreshNodes();
         MarkDirty();
+    }
+
+    private void EscapeField_Changed(object? sender, RoutedEventArgs e) {
+        ApplyStepFields();
     }
 
     private void IgnoreErrors_Changed(object? sender, RoutedEventArgs e) {
@@ -275,6 +312,8 @@ public partial class ActionEditorWindow {
         TimeSpan duration = Utils.ParseDurationString((DurationBox.Text ?? "").Trim());
         step.Seconds = step.Type.HasDuration() && duration > TimeSpan.Zero ? duration.TotalSeconds : null;
         step.Body = step.Type.HasBody() && !string.IsNullOrEmpty(BodyBox.Text) ? BodyBox.Text : null;
+        step.EscapeBody = step.Type.CanEscapeBody() && EscapeBodyCheck.IsChecked == true;
+        step.EncodeUrl = step.Type.IsWebRequest() && EncodeUrlCheck.IsChecked == true;
 
         if (step.Type.IsWebRequest()) {
             ActionHttpAuth auth = (AuthBox.SelectedItem as ComboBoxItem)?.Tag is ActionHttpAuth picked
@@ -303,6 +342,7 @@ public partial class ActionEditorWindow {
     }
 
     private async Task LoadTargetSuggestionsAsync() {
+        if (SelectedNode is { Step.Type: ActionStepType.RegexMatch } regex) SetScopeSuggestions(ConditionSuggestions(regex));
         if (SelectedNode is not { } node || !node.Step.Type.HasTarget()) return;
         ActionStepType type = node.Step.Type;
 
@@ -452,10 +492,8 @@ public partial class ActionEditorWindow {
         var suggestions = new List<string>();
         foreach (ActionNode previous in
                  Graph.Nodes.Where(n => before.Contains(n.Id)
-                                        && !string.IsNullOrEmpty(n.Step.OutputVariable))) {
-            suggestions.Add($"%{previous.Step.OutputVariable}%");
-            suggestions.Add($"%{previous.Step.OutputVariable}{ActionService.StatusSuffix}%");
-        }
+                                        && !string.IsNullOrEmpty(n.Step.OutputVariable)))
+            suggestions.AddRange(previous.Step.OutputTokens().Select(t => $"%{t}%"));
 
         foreach (SubathonTrigger trigger in Graph.Nodes
                      .Where(n => before.Contains(n.Id) && n.Step is { Type: ActionStepType.Trigger, Trigger: not null })
@@ -520,6 +558,15 @@ public partial class ActionEditorWindow {
         foreach (ActionNode node in Graph.Nodes.Where(n => !string.IsNullOrEmpty(n.Step.OutputVariable))) {
             string name = node.Step.OutputVariable!;
             string from = node.Step.Describe();
+
+            if (node.Step.Type == ActionStepType.RegexMatch) {
+                string status = $"{name}{ActionService.StatusSuffix}";
+                rows.AddRange(node.Step.OutputTokens().Select(t => t == status
+                    ? ($"%{t}%", "true/false", $"Whether {from} matched", "this run")
+                    : ($"%{t}%", "text", $"Matched by {from}", "this run")));
+                continue;
+            }
+
             rows.Add(($"%{name}%", "text", $"Response from {from}; add .path or [#] to read into JSON", "this run"));
             rows.Add(($"%{name}{ActionService.StatusSuffix}%", "number",
                 $"Status code from {from}, 0 if it could not connect", "this run"));

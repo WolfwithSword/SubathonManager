@@ -67,6 +67,7 @@ public partial class ActionEditorWindow : Window {
         BuildPalette();
         BuildVariablesPanel();
         TriggerEventTypes.SelectionChanged += (_, _) => TriggerField_Changed(null, new RoutedEventArgs());
+        TriggerCommandBox.SelectionChanged += (_, _) => TriggerField_Changed(null, new RoutedEventArgs());
         AttachNodeMenus();
         LoadHeader();
         ShowSelection();
@@ -105,6 +106,10 @@ public partial class ActionEditorWindow : Window {
     private ActionNode? SelectedNode => SelectedVm?.Node;
 
     public event Action<Guid>? Saved;
+
+    public static bool IsOpen(Guid id) {
+        return OpenEditors.ContainsKey(id);
+    }
 
     public static ActionEditorWindow Open(CustomAction action) {
         if (OpenEditors.TryGetValue(action.Id, out ActionEditorWindow? existing)) {

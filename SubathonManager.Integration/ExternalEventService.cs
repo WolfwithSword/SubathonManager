@@ -23,8 +23,9 @@ public static class ExternalEventService {
 
     public static bool ProcessExternalCommand(Dictionary<string, JsonElement> data) {
         data.TryGetValue("command", out JsonElement elemCmd);
-        if (elemCmd.ValueKind == JsonValueKind.String && Enum.TryParse
-                (elemCmd.GetString(), true, out SubathonCommandType cmd)) {
+        if (elemCmd.ValueKind == JsonValueKind.String) {
+            string name = elemCmd.GetString()!.Trim();
+            bool builtIn = Enum.TryParse(name, true, out SubathonCommandType cmd);
             var source = SubathonEventSource.External;
             if (data.TryGetValue("source", out JsonElement elemSrc) && elemSrc.ValueKind == JsonValueKind.String
                                                                     && Enum.TryParse(elemSrc.GetString(), true,
@@ -33,11 +34,22 @@ public static class ExternalEventService {
                 source = parsedSrc;
 
             data.TryGetValue("user", out JsonElement elemUser);
-            var fallbackUser = "EXTERNAL";
-            string user = string.IsNullOrWhiteSpace(elemUser.GetString()) ? fallbackUser : elemUser.GetString()!;
+            string? sentUser = elemUser.ValueKind == JsonValueKind.String ? elemUser.GetString() : null;
+            string user = string.IsNullOrWhiteSpace(sentUser) ? "EXTERNAL" : sentUser;
 
             data.TryGetValue("message", out JsonElement elemMsg);
             string msg = elemMsg.ValueKind == JsonValueKind.String ? elemMsg.GetString()! : "";
+
+            if (!builtIn) {
+                var role = ChatRole.Broadcaster;
+                if (data.TryGetValue("role", out JsonElement elemRole)
+                    && (elemRole.ValueKind != JsonValueKind.String || !Enum.TryParse(elemRole.GetString(), true, out role)))
+                    role = ChatRole.Viewer;
+
+                string? extra = data.TryGetValue("data", out JsonElement elemData) ? elemData.GetRawText() : null;
+                return AppServices.Provider?.GetService<ActionService>()
+                    ?.RunCustomCommand(source, $"!{name.TrimStart('!')} {msg}", user, role, extra) ?? false;
+            }
 
             return CommandService.ChatCommandRequest(source, msg, user, true,
                 false, false, DateTime.Now, null, cmd);

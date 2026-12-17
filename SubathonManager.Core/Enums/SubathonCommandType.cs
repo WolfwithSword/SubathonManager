@@ -67,6 +67,15 @@ public enum SubathonCommandType {
     RunAction
 }
 
+[Flags]
+public enum ChatRole {
+    None = 0,
+    Viewer = 1,
+    Vip = 2,
+    Moderator = 4,
+    Broadcaster = 8
+}
+
 [ExcludeFromCodeCoverage]
 public static class SubathonCommandTypeHelper {
     private static CommandMetaAttribute? Meta(this SubathonCommandType value) {

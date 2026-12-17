@@ -101,7 +101,10 @@ public partial class ActionEditorWindow {
 
     private void AddStep(PaletteItem item) {
         ActionStepType type = item.Type;
-        var step = new ActionStep { Type = type, Operation = type.DefaultOp(), Trigger = item.Trigger };
+        var step = new ActionStep {
+            Type = type, Operation = type.DefaultOp(), Trigger = item.Trigger,
+            EscapeBody = type.CanEscapeBody(), EncodeUrl = type.IsWebRequest()
+        };
         // set defaults
         switch (type) {
             case ActionStepType.Wait:

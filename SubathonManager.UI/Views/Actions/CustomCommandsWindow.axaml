@@ -1,0 +1,119 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:ctl="using:SubathonManager.UI.Controls"
+        mc:Ignorable="d" d:DesignWidth="900" d:DesignHeight="560"
+        x:Class="SubathonManager.UI.Views.Actions.CustomCommandsWindow"
+        Title="Custom Commands"
+        Width="900" Height="560"
+        MinWidth="680" MinHeight="460"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppGeneralBackground}">
+
+    <Window.Styles>
+        <Style Selector="ListBox#CommandList StackPanel.actions">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.15" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox#CommandList ListBoxItem:pointerover StackPanel.actions">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="*,Auto" ColumnDefinitions="300,12,*" Margin="12">
+        <Grid RowDefinitions="Auto,*">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,0,8">
+                <TextBox x:Name="SearchBox" Height="34" PlaceholderText="Search commands"
+                         TextChanged="SearchBox_TextChanged" />
+                <Button Grid.Column="1" Classes="opaquesecondary iconbtn" Width="34" Height="34" Padding="2"
+                        ToolTip.Tip="Add Command" Click="Add_Click">
+                    <ctl:SymIcon Glyph="Add16" />
+                </Button>
+            </Grid>
+            <Panel Grid.Row="1">
+                <ListBox x:Name="CommandList" Background="Transparent" BorderThickness="0" Padding="0"
+                         SelectionChanged="CommandList_SelectionChanged">
+                    <ListBox.ItemContainerTheme>
+                        <ControlTheme TargetType="ListBoxItem">
+                            <Setter Property="Template">
+                                <ControlTemplate>
+                                    <Border x:Name="Card" Margin="0,0,0,8" Padding="10">
+                                        <ContentPresenter x:Name="PART_ContentPresenter"
+                                                          Content="{TemplateBinding Content}" />
+                                    </Border>
+                                </ControlTemplate>
+                            </Setter>
+                            <Style Selector="^ /template/ Border#Card">
+                                <Setter Property="Background" Value="{DynamicResource UiBrushControlBackground}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource UiBrushBorder}" />
+                                <Setter Property="BorderThickness" Value="2" />
+                                <Setter Property="CornerRadius" Value="6" />
+                            </Style>
+                            <Style Selector="^:selected /template/ Border#Card">
+                                <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                            </Style>
+                        </ControlTheme>
+                    </ListBox.ItemContainerTheme>
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                </ListBox>
+                <Border x:Name="DropLine" Height="3" CornerRadius="2" VerticalAlignment="Top" ZIndex="10"
+                        IsVisible="False" IsHitTestVisible="False"
+                        Background="{DynamicResource AccentFillColorDefaultBrush}" />
+            </Panel>
+        </Grid>
+
+        <ScrollViewer Grid.Row="0" Grid.Column="2">
+            <StackPanel x:Name="DetailPanel" Spacing="16" Margin="4,0,12,0" IsVisible="False">
+                <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                    <TextBlock Text="!" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
+                    <TextBox Grid.Column="1" x:Name="NameBox" Height="34" PlaceholderText="Command name" />
+
+                    <ToggleSwitch Grid.Column="2" x:Name="EnabledSwitch" OnContent="On" OffContent="Off"
+                                  VerticalAlignment="Center" IsCheckedChanged="Field_Changed" />
+                    <Button Grid.Column="3" Classes="danger iconbtn" Width="34" Height="34" Padding="2"
+                            ToolTip.Tip="Delete" Click="Delete_Click">
+                        <ctl:SymIcon Glyph="Delete20" />
+                    </Button>
+                </Grid>
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Sources" FontWeight="SemiBold" />
+                    <WrapPanel x:Name="SourcesPanel" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Who can use it" FontWeight="SemiBold" />
+                    <StackPanel x:Name="RolesPanel" />
+                </StackPanel>
+                <StackPanel Spacing="4">
+                    <TextBlock Text="User Whitelist" FontWeight="SemiBold" />
+                    <TextBox x:Name="WhitelistBox" Height="34"
+                             PlaceholderText="name, twitch:name, external:name" />
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Actions" FontWeight="SemiBold" />
+                    <WrapPanel x:Name="ActionsPanel" />
+                    <Button x:Name="LinkButton" Content="Link Action" Click="Link_Click" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Grid Grid.Row="1" Grid.ColumnSpan="3" Grid.Column="0" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+            <TextBlock x:Name="StatusText" FontSize="12" Foreground="OrangeRed" TextWrapping="Wrap"
+                       VerticalAlignment="Center" />
+            <Border Grid.Column="1" x:Name="SaveBorder" CornerRadius="4" BorderThickness="2"
+                    BorderBrush="Transparent">
+                <Button Height="32" Width="90" Classes="accent" Content="Save" Click="Save_Click" />
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

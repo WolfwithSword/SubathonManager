@@ -1,7 +1,9 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using SubathonManager.Core.Enums;
 using SubathonManager.Core.Events;
@@ -10,6 +12,7 @@ using SubathonManager.Core.Models;
 using SubathonManager.Core.Objects;
 using SubathonManager.Core.Security.Interfaces;
 using SubathonManager.Data;
+using SubathonManager.Integration;
 using SubathonManager.Services;
 using SubathonManager.Tests.Utility;
 
@@ -1105,6 +1108,143 @@ public class ActionServiceTests {
         Assert.False(ActionStep.IsValidOutputName("points"));
         Assert.False(ActionStep.IsValidOutputName("secret"));
         Assert.True(ActionStep.IsValidOutputName("resp_2"));
+    }
+
+    [Fact]
+    public async Task CustomCommand_RunsLinkedActions_WithRegexGroupsAndUserData() {
+        (ActionService service, FakeRunner runner, DbContextOptions<AppDbContext> options, SqliteConnection conn) =
+            await SetupAsync();
+        await using SqliteConnection _ = conn;
+
+        IConfig config = MockConfig.MakeMockConfig(new Dictionary<(string, string), string>());
+        IServiceProvider previousProvider = AppServices.Provider;
+        AppServices.Provider = new ServiceCollection().AddSingleton(service).AddSingleton(config).BuildServiceProvider();
+        IConfig? previousConfig = CommandService.AppConfig;
+        CommandService.SetConfig(config);
+
+        try {
+            var command = new CustomCommand {
+                Name = "postit", Roles = ChatRole.Moderator, Whitelist = "twitch:alice, @Bob",
+                Sources = [SubathonEventSource.Twitch, SubathonEventSource.YouTube, SubathonEventSource.External]
+            };
+
+            Assert.NotNull(await service.SaveCustomCommandsAsync([new CustomCommand { Name = "pause" }]));
+            Assert.NotNull(await service.SaveCustomCommandsAsync([new CustomCommand { Name = "two words" }]));
+            Assert.NotNull(await service.SaveCustomCommandsAsync([command, new CustomCommand { Name = "POSTIT" }]));
+            Assert.Empty(service.CustomCommands);
+            Assert.Null(await service.SaveCustomCommandsAsync([command]));
+
+            Assert.True(command.Allows(SubathonEventSource.Twitch, "Alice", ChatRole.None));
+            Assert.False(command.Allows(SubathonEventSource.YouTube, "alice", ChatRole.None));
+            Assert.True(command.Allows(SubathonEventSource.YouTube, "bob", ChatRole.None));
+            Assert.False(command.Allows(SubathonEventSource.Twitch, "eve", ChatRole.Vip));
+            Assert.True(command.Allows(SubathonEventSource.StreamDeck, "eve", ChatRole.Broadcaster));
+            Assert.False(command.Allows(SubathonEventSource.Picarto, "eve", ChatRole.Broadcaster));
+
+            var action = new CustomAction {
+                Name = "Post-it",
+                Graph = ActionGraph.Sequence(
+                    new ActionStep {
+                        Type = ActionStepType.RegexMatch, Scope = "%trigger.args%", OutputVariable = "m",
+                        Body = @"x=(?<x>\d+) y=(\d+)\s+(?<text>.+)"
+                    },
+                    new ActionStep {
+                        Type = ActionStepType.MixItUpCommand, Operation = ActionOperation.Run, Target = "note",
+                        Body = "%m.x%|%m.1%|%m.text%|%m_status%|%trigger.words[0]%|%trigger.data.user_id%|%trigger.role%"
+                    })
+            };
+            await service.SaveCustomActionAsync(action);
+            await service.LinkCommandAsync(command, action);
+            Assert.True(service.GetCustomAction(action.Id)!.Graph.IsValid(out string error), error);
+            Assert.Equal(action.Id, Assert.Single(service.ActionsFor(command)).Id);
+
+            async Task<string?> RunAsync(Func<bool> send) {
+                runner.Ran.Clear();
+                Assert.True(send());
+                for (var i = 0; i < 200 && runner.Ran.IsEmpty; i++)
+                    await Task.Delay(10, TestContext.Current.CancellationToken);
+                Assert.Single(runner.Ran);
+                return runner.LastBody;
+            }
+
+            bool Chat(string message, string user, bool mod) {
+                return CommandService.ChatCommandRequest(SubathonEventSource.Twitch, message, user, false, mod, false,
+                    null, userData: """{"user_id":"77"}""");
+            }
+
+            Assert.Equal("10|20|hi there|true|x=10|77|moderator",
+                await RunAsync(() => Chat("!PostIt x=10 y=20 hi there", "Molly", true)));
+            Assert.Equal("|||false|nope|77|viewer", await RunAsync(() => Chat("!postit nope", "alice", false)));
+            Assert.False(Chat("!postit x=1 y=2 hi", "eve", false));
+
+            bool External(string extra) {
+                var json = $$"""{"command":"postit","message":"x=1 y=2 hey","user":"alice"{{extra}}}""";
+                return ExternalEventService.ProcessExternalCommand(
+                    JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(json)!);
+            }
+
+            Assert.False(External(""","role":"viewer" """));
+            Assert.False(External(""","role":"not a role" """));
+            Assert.Equal("1|2|hey|true|x=1|5|broadcaster",
+                await RunAsync(() => External(""","data":{"user_id":5}""")));
+
+            command.Name = "note";
+            Assert.Null(await service.SaveCustomCommandsAsync([command]));
+            Assert.Equal("note", service.GetCustomAction(action.Id)!.Graph.Nodes
+                .Single(n => n.Step.Type == ActionStepType.Trigger).Step.TargetName);
+
+            await using (var db = new AppDbContext(options)) {
+                string stored = StateValueHelper.Get<string>(db, StateKeys.CustomCommands);
+                CustomCommand loaded = Assert.Single(
+                    JsonSerializer.Deserialize<List<CustomCommand>>(stored, ActionGraph.JsonOptions)!);
+                Assert.Equal(command.Sources, loaded.Sources);
+                Assert.Equal(ChatRole.Moderator, loaded.Roles);
+            }
+
+            command.Enabled = false;
+            Assert.Null(await service.SaveCustomCommandsAsync([command]));
+            Assert.False(Chat("!note x=1 y=2 hi", "Molly", true));
+        }
+        finally {
+            AppServices.Provider = previousProvider;
+            CommandService.SetConfig(previousConfig!);
+        }
+    }
+
+    [Fact]
+    public void Fill_EscapesJsonBodiesAndUrls_OnlyWhenTicked() {
+        const string typed = "say \"hi\" & bye";
+        string? Resolve(string token) {
+            return token switch {
+                "text" => typed,
+                "json" => """{"id":5}""",
+                "base" => "http://localhost:80/api",
+                "host" => "localhost:80",
+                _ => null
+            };
+        }
+
+        var step = new ActionStep {
+            Type = ActionStepType.HttpPost, Target = "http://%host%/%text%?q=%text%&k=%unknown%",
+            Body = """{"quoted \" %text%": "%text%", "raw": %json%}"""
+        };
+        Assert.Equal($"http://localhost:80/{typed}?q={typed}&k=%unknown%", step.Fill(Resolve).Target);
+        Assert.Contains(typed, step.Fill(Resolve).Body);
+
+        step.EscapeBody = step.EncodeUrl = true;
+        ActionStep filled = step.Fill(Resolve);
+        string encoded = Uri.EscapeDataString(typed);
+        Assert.Equal($"http://localhost:80/{encoded}?q={encoded}&k=%unknown%", filled.Target);
+
+        using JsonDocument body = JsonDocument.Parse(filled.Body!);
+        Assert.Equal(typed, body.RootElement.GetProperty($"quoted \" {typed}").GetString());
+        Assert.Equal(5, body.RootElement.GetProperty("raw").GetProperty("id").GetInt32());
+
+        step.Target = "%base%/find?q=%text%";
+        step.Body = "plain \"%text%\"";
+        filled = step.Fill(Resolve);
+        Assert.Equal($"http://localhost:80/api/find?q={encoded}", filled.Target);
+        Assert.Equal($"plain \"{typed}\"", filled.Body);
     }
 
     private sealed class FakeRunner : IActionStepRunner {

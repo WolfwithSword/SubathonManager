@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using SubathonManager.Core.Enums;
 using SubathonManager.Core.Models;
 
@@ -31,22 +32,40 @@ public sealed class ActionStep {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IgnoreSimulated { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EscapeBody { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EncodeUrl { get; set; }
+
     [JsonIgnore] public TimeSpan Duration => Seconds is > 0.0 ? TimeSpan.FromSeconds(Seconds.Value) : TimeSpan.Zero;
 
     [JsonIgnore] public string AllText => string.Join('\n', Target, Scope, Body, Headers, AuthUser, AuthToken);
 
+    [JsonIgnore] public string RegexPattern => (Body ?? "").Trim('\r', '\n');
+
     private string OutputSuffix => string.IsNullOrEmpty(OutputVariable) ? "" : $" -> %{OutputVariable}%";
 
-    public ActionStep Fill(Func<string, string> fill) {
+    public ActionStep Fill(Func<string, string?> resolve) {
+        bool encodeUrl = EncodeUrl && Type.IsWebRequest();
+        bool escapeBody = EscapeBody && Type.CanEscapeBody() && Body?.TrimStart() is ['{' or '[', ..];
+        int urlStart = encodeUrl ? UrlPathStart(Target) : 0;
+
         return new ActionStep {
             Type = Type,
             Operation = Operation,
-            Target = fill(Target),
+            Target = encodeUrl
+                ? ActionStepTypeHelper.ReplaceTokens(Target, resolve,
+                    (at, value) => at < urlStart ? value : Uri.EscapeDataString(value))
+                : fill(Target),
             TargetName = TargetName,
             Scope = Scope == null ? null : fill(Scope),
             Value = Value,
             Seconds = Seconds,
-            Body = Body == null ? null : fill(Body),
+            Body = Body == null ? null
+                : escapeBody ? ActionStepTypeHelper.ReplaceTokens(Body, resolve,
+                    (at, value) => InJsonString(Body, at) ? JsonSerializer.Serialize(value)[1..^1] : value)
+                : fill(Body),
             Headers = Headers == null ? null : fill(Headers),
             Auth = Auth,
             AuthUser = AuthUser == null ? null : fill(AuthUser),
@@ -54,8 +73,33 @@ public sealed class ActionStep {
             OutputVariable = OutputVariable,
             Trigger = Trigger,
             EventTypes = EventTypes == null ? null : [..EventTypes],
-            IgnoreSimulated = IgnoreSimulated
+            IgnoreSimulated = IgnoreSimulated,
+            EscapeBody = EscapeBody,
+            EncodeUrl = EncodeUrl
         };
+
+        // ReSharper disable once InconsistentNaming
+        string fill(string text) {
+            return ActionStepTypeHelper.ReplaceTokens(text, resolve);
+        }
+    }
+
+    private static bool InJsonString(string json, int at) {
+        var inside = false;
+        for (var i = 0; i < at; i++)
+            if (json[i] == '\\' && inside) i++;
+            else if (json[i] == '"') inside = !inside;
+
+        return inside;
+    }
+
+    private static int UrlPathStart(string url) {
+        int first = url.Length - url.TrimStart().Length;
+        if (first < url.Length && url[first] == '%') return url.IndexOf('%', first + 1) + 1;
+
+        int scheme = url.IndexOf("://", StringComparison.Ordinal);
+        int path = scheme < 0 ? -1 : url.IndexOfAny(['/', '?', '#'], scheme + 3);
+        return path < 0 ? url.Length : path;
     }
 
     public bool IsValid(out string error) {
@@ -92,6 +136,18 @@ public sealed class ActionStep {
                 return false;
             case ActionStepType.Trigger when Trigger == SubathonTrigger.SubathonEvent && (EventTypes?.Count ?? 0) == 0:
                 error = "Pick at least one event type";
+                return false;
+            case ActionStepType.Trigger when Trigger == SubathonTrigger.CustomCommand && string.IsNullOrEmpty(Target):
+                error = "Pick a custom command";
+                return false;
+            case ActionStepType.RegexMatch when RegexPattern.Length == 0:
+                error = "Regex needs a pattern";
+                return false;
+            case ActionStepType.RegexMatch when RegexGroups() == null:
+                error = "The pattern isn't valid regex";
+                return false;
+            case ActionStepType.RegexMatch when string.IsNullOrEmpty(OutputVariable):
+                error = "Name the variable to save the match as";
                 return false;
             case ActionStepType.SetGlobal when !ActionStepTypeHelper.IsValidName(Target.Trim()):
                 error = "Pick a global by name";
@@ -158,6 +214,24 @@ public sealed class ActionStep {
                && !name.Equals(ActionRunProgress.TriggerVariable, StringComparison.OrdinalIgnoreCase)
                && !Enum.GetValues<ActionStoreKind>()
                    .Any(k => name.Equals(k.TokenPrefix(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string[]? RegexGroups() {
+        try {
+            return new Regex(RegexPattern).GetGroupNames().Where(g => g != "0").ToArray();
+        }
+        catch (ArgumentException) {
+            return null;
+        }
+    }
+
+    public IEnumerable<string> OutputTokens() {
+        if (string.IsNullOrEmpty(OutputVariable)) return [];
+
+        string[] groups = Type == ActionStepType.RegexMatch ? RegexGroups() ?? [] : [];
+        return groups.Select(g => $"{OutputVariable}.{g}")
+            .Prepend(OutputVariable)
+            .Append($"{OutputVariable}{ActionRunProgress.StatusSuffix}");
     }
 
     public bool MatchesTrigger(SubathonTrigger trigger, SubathonEvent? subathonEvent) {
@@ -227,6 +301,7 @@ public sealed class ActionStep {
                 ? $"Start action \"{target}\""
                 : $"Run action \"{target}\"",
             ActionStepType.ObsBrowserRefresh => $"Refresh \"{target}\"",
+            ActionStepType.RegexMatch => $"Regex on {Scope}{OutputSuffix}",
             ActionStepType.ObsRaw => $"OBS {target}{OutputSuffix}",
             ActionStepType.StreamerBotAction => $"Streamer.bot \"{target}\"",
             ActionStepType.Condition => Type.NeedsTarget(Operation)
@@ -234,6 +309,7 @@ public sealed class ActionStep {
                 : $"If {Scope} is {Operation.GetOpLabel().ToLowerInvariant()}",
             ActionStepType.Trigger => Trigger switch {
                 null => "When ...",
+                SubathonTrigger.CustomCommand => $"When !{(string.IsNullOrEmpty(TargetName) ? "..." : TargetName)}",
                 SubathonTrigger.SubathonEvent => (EventTypes?.Count ?? 0) switch {
                     0 => "When a subathon event (none picked)",
                     1 => $"When {EventTypeLabel(EventTypes![0])}",
@@ -241,16 +317,16 @@ public sealed class ActionStep {
                 } + (IgnoreSimulated ? ", not simulated" : ""),
                 _ => $"When {Trigger.Value.GetLabel().ToLowerInvariant()}"
             },
-            
+
             ActionStepType.SetGlobal => Operation switch {
                 ActionOperation.Toggle => $"Toggle %global.{Target}%",
                 ActionOperation.Adjust => $"%global.{Target}% += {Body?.Trim()}",
                 _ => $"%global.{Target}% = {Body?.Trim()}"
             },
-            
+
             ActionStepType.HttpGet => $"GET {ShortUrl(Target)}{OutputSuffix}",
             ActionStepType.HttpPost => $"POST {ShortUrl(Target)}{OutputSuffix}",
-            
+
             _ when Type.GetCommand() != null => string.Join(' ', new[] {
                 Type.GetLabel(), Type.HasValue(Operation) ? value : null, Type.HasDuration() ? duration : null,
                 Type.HasTarget() ? Target.Trim() : null
@@ -353,6 +429,29 @@ public sealed class ActionGraph {
 
     public IEnumerable<ActionEdge> IncomingEdges(string nodeId) {
         return Edges.Where(e => e.To == nodeId);
+    }
+
+    public List<ActionNode> PlainStarts() {
+        return Nodes.Where(n => n.Step.Type != ActionStepType.Trigger && !Incoming(n.Id).Any()).ToList();
+    }
+
+    public void AddTrigger(ActionStep step) {
+        // injecting trigger on non-trigger start node, like custom commands
+        HashSet<string> triggers =
+            Nodes.Where(n => n.Step.Type == ActionStepType.Trigger).Select(n => n.Id).ToHashSet();
+        List<ActionNode> next = PlainStarts();
+        if (next.Count == 0)
+            next = Nodes.Where(n => !triggers.Contains(n.Id) && Incoming(n.Id).All(triggers.Contains)).ToList();
+
+        var id = $"{Nodes.Select(n => int.TryParse(n.Id, out int i) ? i : 0).DefaultIfEmpty(0).Max() + 1}";
+        Nodes.Add(new ActionNode {
+            Id = id, Step = step,
+            X = next.Select(n => n.X).DefaultIfEmpty(260).Min() - 260,
+            Y = triggers.Count > 0
+                ? Nodes.Where(n => triggers.Contains(n.Id)).Max(n => n.Y) + 90
+                : next.Select(n => n.Y).DefaultIfEmpty(0).Min()
+        });
+        Edges.AddRange(next.Select(n => new ActionEdge { From = id, To = n.Id }));
     }
 
     public HashSet<string> OutputVariables() {
@@ -626,6 +725,11 @@ public sealed class ActionRunProgress {
         string root = ActionStepTypeHelper.TokenRoot(token);
         string? raw;
         lock (_lock) {
+            if (Variables.TryGetValue(token, out string? exact)) {
+                value = exact;
+                return true;
+            }
+
             if (!Variables.TryGetValue(root, out raw)) {
                 value = "";
                 return false;

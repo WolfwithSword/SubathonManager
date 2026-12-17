@@ -299,6 +299,10 @@
                                                   Margin="0,6,0,0" IsCheckedChanged="TriggerField_Changed"
                                                   ToolTip.Tip="Don't run for events made with the simulate/test buttons" />
                                     </StackPanel>
+                                    <StackPanel x:Name="TriggerCommandPanel" Margin="0,0,0,8">
+                                        <TextBlock Text="Command:" FontSize="12" Margin="2,0,0,3" />
+                                        <ComboBox x:Name="TriggerCommandBox" Height="34" HorizontalAlignment="Stretch" />
+                                    </StackPanel>
                                     <TextBlock FontSize="11" Foreground="Gray" TextWrapping="Wrap" Margin="2,0,0,0"
                                                Text="Steps after this can read data as %trigger.name%" />
                                 </StackPanel>
@@ -331,6 +335,8 @@
                                             <ctl:SymIcon Glyph="ArrowClockwise16" />
                                         </Button>
                                     </Grid>
+                                    <CheckBox x:Name="EncodeUrlCheck" Content="URL encode variables"
+                                              IsCheckedChanged="EscapeField_Changed" />
                                 </StackPanel>
 
                                 <StackPanel x:Name="ValuePanel" Margin="0,0,0,8">
@@ -348,6 +354,8 @@
                                     <TextBlock x:Name="BodyLabel" Text="Body:" FontSize="12" Margin="2,0,0,3" />
                                     <TextBox x:Name="BodyBox" Height="120" AcceptsReturn="True" TextWrapping="Wrap"
                                              FontFamily="Consolas, Menlo, monospace" FontSize="12" />
+                                    <CheckBox x:Name="EscapeBodyCheck" Content="Escape variables"
+                                              IsCheckedChanged="EscapeField_Changed" />
                                 </StackPanel>
 
                                 <StackPanel x:Name="WebPanel">
@@ -381,7 +389,7 @@
                                 </StackPanel>
 
                                 <StackPanel x:Name="OutputPanel" Margin="0,0,0,8">
-                                    <TextBlock Text="Save response as (optional):" FontSize="12" Margin="2,0,0,3" />
+                                    <TextBlock x:Name="OutputLabel" Text="Save response as (optional):" FontSize="12" Margin="2,0,0,3" />
                                     <TextBox x:Name="OutputBox" Height="34" PlaceholderText="e.g. resp" />
                                     <TextBlock x:Name="OutputHint" FontSize="11" Foreground="Gray" TextWrapping="Wrap"
                                                Margin="2,3,0,0" />

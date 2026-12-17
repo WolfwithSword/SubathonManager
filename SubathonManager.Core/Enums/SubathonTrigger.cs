@@ -44,5 +44,8 @@ public enum SubathonTrigger {
 
     [EnumMeta(Label = "Timer Cap Reached", Order = 5,
         Description = "The end date or max time cap took effect")]
-    TimerCapReached
+    TimerCapReached,
+
+    [EnumMeta(Label = "Custom Command", Order = 13, Description = "A custom chat command was used")]
+    CustomCommand
 }

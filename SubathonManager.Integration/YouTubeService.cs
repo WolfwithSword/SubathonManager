@@ -1,5 +1,6 @@
 ﻿using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using SubathonManager.Core;
 using SubathonManager.Core.Enums;
@@ -320,7 +321,16 @@ public class YouTubeService : IDisposable, IAppService {
         if (messagePreview.StartsWith('!'))
             CommandService.ChatCommandRequest(SubathonEventSource.YouTube, messagePreview, user,
                 item.IsOwner, item.IsModerator, false,
-                item.Timestamp.DateTime.ToLocalTime(), Utils.CreateGuidFromUniqueString(item.Id));
+                item.Timestamp.DateTime.ToLocalTime(), Utils.CreateGuidFromUniqueString(item.Id),
+                userData: JsonSerializer.Serialize(new {
+                    user_id = item.Author.ChannelId,
+                    display_name = item.Author.Name,
+                    avatar = item.Author.Thumbnail?.Url,
+                    badge = item.Author.Badge?.Label,
+                    is_member = item.IsMembership,
+                    is_verified = item.IsVerified,
+                    message_id = item.Id
+                }));
         else if (user.Equals("blerp", StringComparison.OrdinalIgnoreCase)
                  && _config.GetBool("Extensions", "Blerp.Enabled", true))
             BlerpChatService.ParseMessage(messagePreview, SubathonEventSource.YouTube);

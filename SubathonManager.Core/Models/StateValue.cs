@@ -22,6 +22,9 @@ public static class StateKeys {
 
     public const string ScheduleSkipDeleteConfirm = "ScheduleSkipDeleteConfirm";
 
+    // json list
+    public const string CustomCommands = "CustomCommands";
+
     // bigint bitmask of enums
     public const string RecentEventsHiddenTypes = "RecentEventsHiddenTypes";
 }
