@@ -34,6 +34,42 @@ public partial class WidgetEntityHelper {
         _logger = logger ?? AppServices.Provider?.GetRequiredService<ILogger<WidgetEntityHelper>>();
     }
 
+    public async Task<WidgetMeta> AddHtmlWidgetAsync(AppDbContext db, Widget widget) {
+        WidgetMeta metadata = await ExtractWidgetMetadata(widget.HtmlPath);
+        widget.Width = metadata.Width > 0 ? metadata.Width : 400;
+        widget.Height = metadata.Height > 0 ? metadata.Height : 400;
+        widget.DocsUrl = metadata.Url;
+        widget.GlobalVars = metadata.Globals?.ToWidgetValue() ?? string.Empty;
+
+        db.Widgets.Add(widget);
+        await db.SaveChangesAsync();
+
+        (List<JsVariable> jsVars, _, _) = LoadNewJsVariables(widget, metadata);
+
+        List<WidgetVariableType> allVarTypes = jsVars.Select(j => j.Type).Distinct().ToList();
+        foreach (WidgetVariableType fontVar in WidgetVariableTypeHelper.FontVariables
+                     .Where(x => !allVarTypes.Contains(x)))
+            jsVars.Add(new JsVariable {
+                WidgetId = widget.Id,
+                Type = fontVar,
+                Name = $"{fontVar}s",
+                Description = $"Custom font names to include from {fontVar}s, comma separated",
+                Value = string.Empty
+            });
+
+        if (jsVars.Count > 0) {
+            widget.JsVariables = jsVars;
+            db.JsVariables.AddRange(jsVars);
+        }
+
+        await db.SaveChangesAsync();
+
+        widget.ScanCssVariables();
+        db.CssVariables.AddRange(widget.CssVariables);
+        await db.SaveChangesAsync();
+        return metadata;
+    }
+
     public void SyncCssVariables(Widget widget) {
         using AppDbContext db = _factory.CreateDbContext();
         List<CssVariable> extracted = widget.ExtractCssVariablesFromFiles();

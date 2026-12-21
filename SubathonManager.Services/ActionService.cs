@@ -982,6 +982,18 @@ public partial class ActionService(
             case ActionStepType.RunAction:
                 return await RunOtherActionAsync(step, ctx, ct);
 
+            case ActionStepType.AddWidget:
+                return await RunAddWidgetAsync(step, original, progress);
+
+            case ActionStepType.ModifyWidget:
+                return await RunModifyWidgetAsync(step, original);
+
+            case ActionStepType.RemoveWidget:
+                return await RunRemoveWidgetAsync(step);
+
+            case ActionStepType.RemoveActionWidgets:
+                return await RunRemoveActionWidgetsAsync(step);
+
             case ActionStepType.Wait:
                 await Task.Delay(step.Duration, ct); // when here, easier to do a delay vs the timerservice callback
                 return true;

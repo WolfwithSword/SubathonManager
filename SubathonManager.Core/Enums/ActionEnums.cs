@@ -176,7 +176,21 @@ public enum ActionStepType {
     // body is sent as-is
     [ActionStepMeta(Label = "POST Request", Group = "Web", TargetLabel = "URL:", BodyLabel = "Body:",
         DurationLabel = "Timeout (blank = 15s):", AllowsVariables = true, IsWebRequest = true)]
-    HttpPost = 601
+    HttpPost = 601,
+
+    // ONKY widgets made from installed smw's, found later by their key
+    [ActionStepMeta(Label = "Add Widget", Group = "Overlays", AllowsVariables = true, SavesOutput = true)]
+    AddWidget = 700,
+
+    // KEEP IN MIND only send properties in the body which are to modify, so checkboxes on change?
+    [ActionStepMeta(Label = "Modify Widget", Group = "Overlays", AllowsVariables = true)]
+    ModifyWidget = 701,
+
+    [ActionStepMeta(Label = "Remove Widget", Group = "Overlays", AllowsVariables = true)]
+    RemoveWidget = 702,
+
+    [ActionStepMeta(Label = "Remove Action Widgets", Group = "Overlays")]
+    RemoveActionWidgets = 703
 }
 
 public enum ActionOperation {
@@ -457,6 +471,11 @@ public static partial class ActionStepTypeHelper {
 
     public static bool CanEscapeBody(this ActionStepType type) {
         return type is ActionStepType.HttpPost or ActionStepType.ObsRaw;
+    }
+
+    public static bool IsWidgetStep(this ActionStepType type) {
+        return type is ActionStepType.AddWidget or ActionStepType.ModifyWidget or ActionStepType.RemoveWidget
+            or ActionStepType.RemoveActionWidgets;
     }
 
     public static bool SavesOutput(this ActionStepType type) {

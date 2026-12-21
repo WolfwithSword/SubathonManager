@@ -364,6 +364,12 @@ public static class WidgetCatalog {
         }
     }
 
+    public static WidgetCatalogEntry? EntryForWidget(string htmlPath) {
+        return WidgetPackPaths.TryResolve(htmlPath, out string packFile, out _, out _, out _)
+            ? EntryForPackFile(packFile)
+            : null;
+    }
+
     public static List<WidgetCatalogEntry> EntriesForPackId(string packId) {
         lock (IndexLock) {
             return _byPackId.TryGetValue(packId, out List<WidgetCatalogEntry>? list)

@@ -25,9 +25,11 @@ public partial class ActionEditorWindow {
     private readonly List<(Expander Section, List<(Control Row, string Search)> Rows)> _variableSections = [];
     private Expander? _globalSection;
     private Expander? _runSection;
-    private Expander? _triggerSection;
     private Expander? _secretSection;
     private List<ActionGlobal> _stored = [];
+
+    private string? _suggestionsFor;
+    private Expander? _triggerSection;
 
     private static string ToDurationText(double? seconds) {
         if (seconds is not > 0.0) return "";
@@ -50,10 +52,13 @@ public partial class ActionEditorWindow {
         _suppress++;
         try {
             StepHeader.Text = type == ActionStepType.Trigger
-                ? $"Trigger - {step.Trigger?.GetLabel()}" : $"{type.GetGroup()} - {type.GetLabel()}";
+                ? $"Trigger - {step.Trigger?.GetLabel()}"
+                : $"{type.GetGroup()} - {type.GetLabel()}";
 
             TriggerPanel.IsVisible = type == ActionStepType.Trigger;
-            TriggerDescription.Text = step.Trigger is { } trigger ? $"Runs the steps after this when: {trigger.GetDescription()}" : "";
+            TriggerDescription.Text = step.Trigger is { } trigger
+                ? $"Runs the steps after this when: {trigger.GetDescription()}"
+                : "";
             TriggerEventPanel.IsVisible = step.Trigger == SubathonTrigger.SubathonEvent;
             if (TriggerEventPanel.IsVisible) {
                 TriggerEventTypes.SetOptions(FilterOption.EventTypes(true));
@@ -108,7 +113,11 @@ public partial class ActionEditorWindow {
 
             WebPanel.IsVisible = type.IsWebRequest();
             OutputPanel.IsVisible = type.SavesOutput();
-            OutputLabel.Text = type == ActionStepType.RegexMatch ? "Save match as:" : "Save response as (optional):";
+            OutputLabel.Text = type switch {
+                ActionStepType.RegexMatch => "Save match as:",
+                ActionStepType.AddWidget => "Save key as (optional):",
+                _ => "Save response as (optional):"
+            };
             HeadersBox.Text = step.Headers ?? "";
 
             AuthBox.Items.Clear();
@@ -124,6 +133,7 @@ public partial class ActionEditorWindow {
             AuthTokenBox.Text = step.AuthToken ?? "";
             OutputBox.Text = step.OutputVariable ?? "";
 
+            WidgetPanel.IsVisible = type.IsWidgetStep();
             IgnoreErrorsCheck.IsVisible = type is not (ActionStepType.Condition or ActionStepType.Trigger);
             IgnoreErrorsCheck.IsChecked = node.IgnoreErrors;
             MultipleInputsCheck.IsVisible = type != ActionStepType.Trigger;
@@ -134,6 +144,7 @@ public partial class ActionEditorWindow {
             _suppress--;
         }
 
+        if (type.IsWidgetStep()) _ = ShowWidgetStepAsync(node);
         _ = LoadTargetSuggestionsAsync();
     }
 
@@ -157,12 +168,13 @@ public partial class ActionEditorWindow {
                 : step.Type.GetBodyLabel() ?? "";
 
         string? output = step.OutputVariable;
-        OutputHint.Text = step.Type == ActionStepType.RegexMatch
-            ? string.Join(", ", step.OutputTokens().Select(t => $"%{t}%"))
-            : string.IsNullOrEmpty(output)
-                ? "Name it to use the response in later steps"
-                : $"Later steps can use %{output}% response, %{output}.some.path[0]% to read into JSON, " +
-                  $"and %{output}{ActionService.StatusSuffix}% (status code, 0 if it could not connect)";
+        OutputHint.Text = step.Type switch {
+            ActionStepType.RegexMatch => string.Join(", ", step.OutputTokens().Select(t => $"%{t}%")),
+            _ when step.Type.IsWidgetStep() => "",
+            _ when string.IsNullOrEmpty(output) => "Name it to use the response in later steps",
+            _ => $"Later steps can use %{output}% response, %{output}.some.path[0]% to read into JSON, " +
+                 $"and %{output}{ActionService.StatusSuffix}% (status code, 0 if it could not connect)"
+        };
 
         StepError.Text = step.IsValid(out string error) ? "" : error;
         StepWarning.Text = SelectedNode is { } node ? string.Join("\n", StepWarnings(node)) : "";
@@ -290,7 +302,9 @@ public partial class ActionEditorWindow {
         ActionStep step = node.Step;
 
         if ((OpBox.SelectedItem as ComboBoxItem)?.Tag is ActionOperation op) step.Operation = op;
-        step.Scope = step.Type.HasScope() ? (ScopeBox.Text ?? "").Trim() : null;
+
+        bool widgetStep = step.Type.IsWidgetStep();
+        if (!widgetStep) step.Scope = step.Type.HasScope() ? (ScopeBox.Text ?? "").Trim() : null;
 
         if (step.Type.HasTarget()) {
             string text = (TargetBox.Text ?? "").Trim();
@@ -309,9 +323,12 @@ public partial class ActionEditorWindow {
                      && Utils.TryParseAmount(ValueBox.Text, out double value)
             ? value
             : null;
+
         TimeSpan duration = Utils.ParseDurationString((DurationBox.Text ?? "").Trim());
         step.Seconds = step.Type.HasDuration() && duration > TimeSpan.Zero ? duration.TotalSeconds : null;
-        step.Body = step.Type.HasBody() && !string.IsNullOrEmpty(BodyBox.Text) ? BodyBox.Text : null;
+
+        if (!widgetStep) step.Body = step.Type.HasBody() && !string.IsNullOrEmpty(BodyBox.Text) ? BodyBox.Text : null;
+
         step.EscapeBody = step.Type.CanEscapeBody() && EscapeBodyCheck.IsChecked == true;
         step.EncodeUrl = step.Type.IsWebRequest() && EncodeUrlCheck.IsChecked == true;
 
@@ -342,7 +359,8 @@ public partial class ActionEditorWindow {
     }
 
     private async Task LoadTargetSuggestionsAsync() {
-        if (SelectedNode is { Step.Type: ActionStepType.RegexMatch } regex) SetScopeSuggestions(ConditionSuggestions(regex));
+        if (SelectedNode is { Step.Type: ActionStepType.RegexMatch } regex)
+            SetScopeSuggestions(ConditionSuggestions(regex));
         if (SelectedNode is not { } node || !node.Step.Type.HasTarget()) return;
         ActionStepType type = node.Step.Type;
 
@@ -476,8 +494,6 @@ public partial class ActionEditorWindow {
         TargetHint.Text = offline != null ? $"{offline} - type it by hand" : $"{targets.Count} found";
     }
 
-    private string? _suggestionsFor;
-
     private void SetScopeSuggestions(List<string> scopes) {
         if (ScopeBox.ItemsSource is IEnumerable<string> current && current.SequenceEqual(scopes)) return;
         ScopeBox.ItemsSource = scopes;
@@ -560,7 +576,7 @@ public partial class ActionEditorWindow {
             string from = node.Step.Describe();
 
             if (node.Step.Type == ActionStepType.RegexMatch) {
-                string status = $"{name}{ActionService.StatusSuffix}";
+                var status = $"{name}{ActionService.StatusSuffix}";
                 rows.AddRange(node.Step.OutputTokens().Select(t => t == status
                     ? ($"%{t}%", "true/false", $"Whether {from} matched", "this run")
                     : ($"%{t}%", "text", $"Matched by {from}", "this run")));

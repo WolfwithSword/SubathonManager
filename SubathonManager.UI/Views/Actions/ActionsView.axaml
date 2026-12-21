@@ -302,5 +302,24 @@
                 </ScrollViewer>
             </Grid>
         </TabItem>
+
+        <TabItem Header="Managed Widgets">
+            <Grid Margin="10" RowDefinitions="Auto,*">
+                <Grid Margin="6,0,2,10" ColumnDefinitions="*,Auto">
+                    <StackPanel>
+                        <TextBlock Text="Managed Widgets" FontWeight="Bold" FontSize="18" />
+                        <TextBlock x:Name="ManagedWidgetsStatusText" FontSize="12" Foreground="Gray"
+                                   TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="opaquesecondary iconbtn" Width="32" Height="32" Padding="2"
+                            VerticalAlignment="Top" ToolTip.Tip="Refresh" Click="RefreshManagedWidgets_Click">
+                        <ctl:SymIcon Glyph="ArrowSync16" />
+                    </Button>
+                </Grid>
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <StackPanel x:Name="ManagedWidgetsPanel" Spacing="6" Margin="0,0,10,0" />
+                </ScrollViewer>
+            </Grid>
+        </TabItem>
     </TabControl>
 </UserControl>

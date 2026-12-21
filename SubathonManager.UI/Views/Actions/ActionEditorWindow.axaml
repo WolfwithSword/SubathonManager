@@ -307,6 +307,37 @@
                                                Text="Steps after this can read data as %trigger.name%" />
                                 </StackPanel>
 
+                                <StackPanel x:Name="WidgetPanel" Margin="0,0,0,8" Spacing="8">
+                                    <StackPanel x:Name="WidgetPickPanel">
+                                        <TextBlock Text="Widget:" FontSize="12" Margin="2,0,0,3" />
+                                        <Button x:Name="WidgetPickButton" Height="34" HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="OverlayPickPanel">
+                                        <TextBlock Text="Overlay:" FontSize="12" Margin="2,0,0,3" />
+                                        <ComboBox x:Name="OverlayPickBox" Height="34" HorizontalAlignment="Stretch" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="WidgetKeyPanel">
+                                        <TextBlock Text="Key:" FontSize="12" Margin="2,0,0,3" />
+                                        <TextBox x:Name="WidgetKeyBox" Height="34" />
+                                    </StackPanel>
+                                    <StackPanel x:Name="WidgetFilterPanel" Spacing="8">
+                                        <StackPanel>
+                                            <TextBlock Text="Widgets:" FontSize="12" Margin="2,0,0,3" />
+                                            <Button x:Name="WidgetFilterButton" Height="34" HorizontalAlignment="Stretch"
+                                                    HorizontalContentAlignment="Left" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <TextBlock Text="Overlays:" FontSize="12" Margin="2,0,0,3" />
+                                            <ctl:FilterPopout x:Name="OverlayFilter" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                    <StackPanel x:Name="WidgetPropsPanel">
+                                        <TextBlock Text="Properties:" FontSize="12" Margin="2,0,0,3" />
+                                        <StackPanel x:Name="WidgetPropRows" Spacing="4" />
+                                    </StackPanel>
+                                </StackPanel>
+
                                 <StackPanel x:Name="ScopePanel" Margin="0,0,0,8">
                                     <TextBlock x:Name="ScopeLabel" Text="Scene:" FontSize="12" Margin="2,0,0,3" />
                                     <AutoCompleteBox x:Name="ScopeBox" Height="34" FilterMode="ContainsOrdinal"

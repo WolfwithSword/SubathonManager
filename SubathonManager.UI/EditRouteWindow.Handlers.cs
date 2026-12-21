@@ -152,6 +152,33 @@ public partial class EditRouteWindow {
         }
     }
 
+    private async void CopyActionKey_Click(object? sender, RoutedEventArgs e) {
+        try {
+            if (sender is Control { Tag: Widget { ActionKey: { } key } }) await UiHelpers.TrySetClipboardTextAsync(key);
+        }
+        catch (Exception ex) {
+            _logger?.LogError(ex, "Failed to copy widget key");
+        }
+    }
+
+    private async void ToggleActionManaged_Click(object? sender, RoutedEventArgs e) {
+        if (sender is not Control { Tag: Widget widget }) return;
+
+        string? key = widget.ActionKey == null ? Widget.NewActionKey() : null;
+        try {
+            await using AppDbContext db = await _factory.CreateDbContextAsync();
+            await db.Widgets.Where(w => w.Id == widget.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(w => w.ActionKey, key));
+
+            widget.ActionKey = key;
+            if (_selectedWidget?.Id == widget.Id) _selectedWidget.ActionKey = key;
+            await ReloadWidgetCardAsync(widget.Id);
+        }
+        catch (Exception ex) {
+            _logger?.LogError(ex, "Failed to change whether actions manage {Widget}", widget.Name);
+        }
+    }
+
     private void ShowObsCanvasSelection_Click(object? sender, RoutedEventArgs e) {
         var flyout = new MenuFlyout { Placement = PlacementMode.Bottom };
 
@@ -408,6 +435,8 @@ public partial class EditRouteWindow {
                 }
             }
 
+            _selectedWidget.ActionKey = await db.Widgets.Where(wi => wi.Id == _selectedWidget.Id)
+                .Select(wi => wi.ActionKey).FirstOrDefaultAsync();
             db.Entry(_selectedWidget).State = EntityState.Modified;
             db.Widgets.Update(_selectedWidget);
             db.CssVariables.UpdateRange(_selectedWidget.CssVariables);

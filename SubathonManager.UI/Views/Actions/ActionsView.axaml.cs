@@ -10,6 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using SubathonManager.Core;
 using SubathonManager.Core.Enums;
+using SubathonManager.Core.Events;
 using SubathonManager.Core.Objects;
 using SubathonManager.Data;
 using SubathonManager.Services;
@@ -37,6 +38,12 @@ public partial class ActionsView : UserControl {
 
             ServiceManager.Actions.GlobalsChanged -= OnGlobalsChanged;
             ServiceManager.Actions.GlobalsChanged += OnGlobalsChanged;
+
+            OverlayEvents.WidgetUpserted -= OnManagedWidgetUpserted;
+            OverlayEvents.WidgetUpserted += OnManagedWidgetUpserted;
+            OverlayEvents.WidgetRemoved -= OnManagedWidgetRemoved;
+            OverlayEvents.WidgetRemoved += OnManagedWidgetRemoved;
+            QueueManagedWidgetsRefresh();
             Refresh();
             RefreshTriggers();
             _ = RefreshStoreAsync();
@@ -44,6 +51,8 @@ public partial class ActionsView : UserControl {
         Unloaded += (_, _) => {
             ServiceManager.Actions.CustomActionsChanged -= OnLibraryChanged;
             ServiceManager.Actions.GlobalsChanged -= OnGlobalsChanged;
+            OverlayEvents.WidgetUpserted -= OnManagedWidgetUpserted;
+            OverlayEvents.WidgetRemoved -= OnManagedWidgetRemoved;
         };
     }
 

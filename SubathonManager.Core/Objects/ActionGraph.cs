@@ -29,6 +29,12 @@ public sealed class ActionStep {
     public SubathonTrigger? Trigger { get; set; }
     public List<string>? EventTypes { get; set; }
 
+    // for widget steps specifically
+    public string? Key { get; set; }
+    public string? ScopeName { get; set; }
+    public List<string>? Widgets { get; set; }
+    public List<string>? Overlays { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IgnoreSimulated { get; set; }
 
@@ -40,7 +46,7 @@ public sealed class ActionStep {
 
     [JsonIgnore] public TimeSpan Duration => Seconds is > 0.0 ? TimeSpan.FromSeconds(Seconds.Value) : TimeSpan.Zero;
 
-    [JsonIgnore] public string AllText => string.Join('\n', Target, Scope, Body, Headers, AuthUser, AuthToken);
+    [JsonIgnore] public string AllText => string.Join('\n', Target, Scope, Body, Headers, AuthUser, AuthToken, Key);
 
     [JsonIgnore] public string RegexPattern => (Body ?? "").Trim('\r', '\n');
 
@@ -73,6 +79,10 @@ public sealed class ActionStep {
             OutputVariable = OutputVariable,
             Trigger = Trigger,
             EventTypes = EventTypes == null ? null : [..EventTypes],
+            Key = Key == null ? null : fill(Key),
+            ScopeName = ScopeName,
+            Widgets = Widgets == null ? null : [..Widgets],
+            Overlays = Overlays == null ? null : [..Overlays],
             IgnoreSimulated = IgnoreSimulated,
             EscapeBody = EscapeBody,
             EncodeUrl = EncodeUrl
@@ -155,6 +165,18 @@ public sealed class ActionStep {
             case ActionStepType.SetGlobal when Operation == ActionOperation.Adjust && string.IsNullOrWhiteSpace(Body):
                 error = "Give an amount to add (negative to remove)";
                 return false;
+            case ActionStepType.AddWidget or ActionStepType.ModifyWidget when string.IsNullOrWhiteSpace(Target):
+                error = "Pick an installed widget";
+                return false;
+            case ActionStepType.AddWidget when string.IsNullOrWhiteSpace(Scope):
+                error = "Pick the overlay to add it to";
+                return false;
+            case ActionStepType.ModifyWidget or ActionStepType.RemoveWidget when string.IsNullOrWhiteSpace(Key):
+                error = "Give the widget's key, e.g. %widget%";
+                return false;
+            case ActionStepType.ModifyWidget when !BodyArguments().Any():
+                error = "Tick at least one property to change";
+                return false;
         }
 
         if (Type.GetCommand() is { } command) {
@@ -229,9 +251,10 @@ public sealed class ActionStep {
         if (string.IsNullOrEmpty(OutputVariable)) return [];
 
         string[] groups = Type == ActionStepType.RegexMatch ? RegexGroups() ?? [] : [];
-        return groups.Select(g => $"{OutputVariable}.{g}")
-            .Prepend(OutputVariable)
-            .Append($"{OutputVariable}{ActionRunProgress.StatusSuffix}");
+        IEnumerable<string> tokens = groups.Select(g => $"{OutputVariable}.{g}").Prepend(OutputVariable);
+        if (Type == ActionStepType.RegexMatch) tokens = tokens.Append($"{OutputVariable}{ActionRunProgress.MatchSuffix}");
+
+        return tokens.Append($"{OutputVariable}{ActionRunProgress.StatusSuffix}").Distinct();
     }
 
     public bool MatchesTrigger(SubathonTrigger trigger, SubathonEvent? subathonEvent) {
@@ -324,6 +347,11 @@ public sealed class ActionStep {
                 _ => $"%global.{Target}% = {Body?.Trim()}"
             },
 
+            ActionStepType.AddWidget => $"Add \"{target}\" to \"{ScopeName ?? Scope}\"{OutputSuffix}",
+            ActionStepType.ModifyWidget => $"Modify widget {Key}",
+            ActionStepType.RemoveWidget => $"Remove widget {Key}",
+            ActionStepType.RemoveActionWidgets => RemoveWidgetsLabel(),
+
             ActionStepType.HttpGet => $"GET {ShortUrl(Target)}{OutputSuffix}",
             ActionStepType.HttpPost => $"POST {ShortUrl(Target)}{OutputSuffix}",
 
@@ -333,6 +361,14 @@ public sealed class ActionStep {
             }.Where(part => !string.IsNullOrEmpty(part))),
             _ => Type.GetLabel()
         };
+    }
+
+    private string RemoveWidgetsLabel() {
+        int widgets = Widgets?.Count ?? 0;
+        int overlays = Overlays?.Count ?? 0;
+        string kinds = widgets == 0 ? "all" : $"{widgets} kind{(widgets == 1 ? "" : "s")} of";
+        string where = overlays == 0 ? "" : $" on {overlays} overlay{(overlays == 1 ? "" : "s")}";
+        return $"Remove {kinds} action widgets{where}";
     }
 
     public IEnumerable<(string Name, string Value)> BodyArguments() {
@@ -636,6 +672,7 @@ public sealed class ActionRunProgress {
 
     // a step saving to %resp% also sets %resp_status%
     public const string StatusSuffix = "_status";
+    public const string MatchSuffix = ".match";
     private readonly Lock _lock = new();
 
     public HashSet<string> Done { get; set; } = [];
@@ -733,6 +770,12 @@ public sealed class ActionRunProgress {
             if (!Variables.TryGetValue(root, out raw)) {
                 value = "";
                 return false;
+            }
+
+            if (Variables.ContainsKey($"{root}{MatchSuffix}") && token.Length > root.Length + 1
+                && token[root.Length] == '.' && token[(root.Length + 1)..].All(char.IsAsciiDigit)) {
+                value = raw;
+                return true;
             }
         }
 

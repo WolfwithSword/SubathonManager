@@ -12,6 +12,7 @@ using SubathonManager.Core.Models;
 using SubathonManager.Core.Objects;
 using SubathonManager.Core.Security.Interfaces;
 using SubathonManager.Data;
+using SubathonManager.Data.Widgets;
 using SubathonManager.Integration;
 using SubathonManager.Services;
 using SubathonManager.Tests.Utility;
@@ -187,8 +188,10 @@ public class ActionServiceTests {
             new ActionContext(SubathonEventSource.WheelSpin, "test", "commands"));
 
         Assert.Equal(ActionRunResult.Done, result);
-        Assert.Equal([SubathonCommandType.AddPoints, SubathonCommandType.SetTime, SubathonCommandType.Lock,
-            SubathonCommandType.AddSpins], created.Select(e => e.Command).ToArray());
+        Assert.Equal([
+            SubathonCommandType.AddPoints, SubathonCommandType.SetTime, SubathonCommandType.Lock,
+            SubathonCommandType.AddSpins
+        ], created.Select(e => e.Command).ToArray());
         Assert.Equal(5, created[0].PointsValue);
         Assert.Equal(90, created[1].SecondsValue);
         Assert.Equal(2, created[3].Amount);
@@ -199,6 +202,7 @@ public class ActionServiceTests {
     public async Task MultipleInputSteps_RunPerInput_StepsAfterThemRunPerRun_AndResumeRunsWhatsMissing() {
         (ActionService service, FakeRunner runner, _, SqliteConnection conn) = await SetupAsync();
         await using SqliteConnection __ = conn;
+
         //////////////////////////////////////////////////////////////////
         //      +-> wait 0.3s -> slow --+
         // start                        +-> each (Multiple) -> after (Wait)
@@ -214,7 +218,8 @@ public class ActionServiceTests {
                     new ActionNode { Id = "fast", Step = Hotkey("fast") },
                     new ActionNode {
                         Id = "if", Step = new ActionStep {
-                            Type = ActionStepType.Condition, Scope = "1", Operation = ActionOperation.IsEqual, Target = "2"
+                            Type = ActionStepType.Condition, Scope = "1", Operation = ActionOperation.IsEqual,
+                            Target = "2"
                         }
                     },
                     new ActionNode { Id = "no", Step = Hotkey("no") },
@@ -756,8 +761,11 @@ public class ActionServiceTests {
         await using SqliteConnection __ = conn;
 
         var announced = new List<string>();
+
         void OnUpdated(IReadOnlyCollection<string> names) {
-            lock (announced) announced.AddRange(names);
+            lock (announced) {
+                announced.AddRange(names);
+            }
         }
 
         var warnings = new List<(string Source, IReadOnlyList<GlobalTypeConflict> Conflicts)>();
@@ -902,7 +910,8 @@ public class ActionServiceTests {
             OnRepeat = ActionRepeatMode.Restart,
             Nodes = [
                 new ActionNode {
-                    Id = "1", Step = new ActionStep { Type = ActionStepType.Trigger, Trigger = SubathonTrigger.TimerPaused }
+                    Id = "1",
+                    Step = new ActionStep { Type = ActionStepType.Trigger, Trigger = SubathonTrigger.TimerPaused }
                 }
             ]
         };
@@ -921,6 +930,7 @@ public class ActionServiceTests {
         watcher.Start();
         try {
             var id = Guid.NewGuid();
+
             void Update(long cumulative, long elapsed) {
                 SubathonEvents.RaiseSubathonDataUpdate(new SubathonData {
                     Id = id, MillisecondsCumulative = cumulative, MillisecondsElapsed = elapsed
@@ -950,6 +960,7 @@ public class ActionServiceTests {
         watcher.Start();
         try {
             var id = Guid.NewGuid();
+
             void Update(long cumulative) {
                 SubathonEvents.RaiseSubathonDataUpdate(new SubathonData {
                     Id = id, MillisecondsCumulative = cumulative, MillisecondsElapsed = 1_000, CapMilliseconds = 60_000
@@ -961,7 +972,7 @@ public class ActionServiceTests {
             Update(60_000);
             Update(90_000);
 
-            List<(SubathonTrigger Trigger, Dictionary<string, string> Values)> capFired = 
+            List<(SubathonTrigger Trigger, Dictionary<string, string> Values)> capFired =
                 fired.Where(f => f.Trigger == SubathonTrigger.TimerCapReached).ToList();
             (SubathonTrigger Trigger, Dictionary<string, string> Values) item = Assert.Single(capFired);
             Assert.Equal("Time", item.Values["captype"]);
@@ -979,7 +990,8 @@ public class ActionServiceTests {
         await using SqliteConnection __ = conn;
         CancellationToken ct = TestContext.Current.CancellationToken;
 
-        var action = new CustomAction { Name = "Prize", Graph = ActionGraph.Sequence(Hotkey("confetti"), Hotkey("bell")) };
+        var action = new CustomAction
+            { Name = "Prize", Graph = ActionGraph.Sequence(Hotkey("confetti"), Hotkey("bell")) };
         await service.SaveCustomActionAsync(action);
 
         async Task<SubathonPromptRun> AddRun(SubathonPromptRunStatus status, Guid? actionId) {
@@ -1054,7 +1066,8 @@ public class ActionServiceTests {
         await service.SaveCustomActionAsync(child);
 
         ActionStep Step(ActionStepType type, ActionOperation op, CustomAction target) {
-            return new ActionStep { Type = type, Operation = op, Target = target.Id.ToString(), TargetName = target.Name };
+            return new ActionStep
+                { Type = type, Operation = op, Target = target.Id.ToString(), TargetName = target.Name };
         }
 
         var parent = new CustomAction {
@@ -1069,7 +1082,7 @@ public class ActionServiceTests {
             ActionGraph.Sequence(Step(ActionStepType.SetActionEnabled, ActionOperation.Toggle, child)),
             new ActionContext(SubathonEventSource.WheelSpin, "test", "toggle")));
         Assert.True(service.GetCustomAction(child.Id)!.Disabled);
-        
+
         Assert.Equal(ActionRunResult.Done, await service.RunManuallyAsync(parent));
         Assert.Equal(["after"], runner.Ran.ToArray());
         Assert.Null(service.ResolveGraph(WheelSpinActionType.CustomAction, child.Id.ToString()));
@@ -1118,7 +1131,8 @@ public class ActionServiceTests {
 
         IConfig config = MockConfig.MakeMockConfig(new Dictionary<(string, string), string>());
         IServiceProvider previousProvider = AppServices.Provider;
-        AppServices.Provider = new ServiceCollection().AddSingleton(service).AddSingleton(config).BuildServiceProvider();
+        AppServices.Provider =
+            new ServiceCollection().AddSingleton(service).AddSingleton(config).BuildServiceProvider();
         IConfig? previousConfig = CommandService.AppConfig;
         CommandService.SetConfig(config);
 
@@ -1150,7 +1164,8 @@ public class ActionServiceTests {
                     },
                     new ActionStep {
                         Type = ActionStepType.MixItUpCommand, Operation = ActionOperation.Run, Target = "note",
-                        Body = "%m.x%|%m.1%|%m.text%|%m_status%|%trigger.words[0]%|%trigger.data.user_id%|%trigger.role%"
+                        Body =
+                            "%m.x%|%m.1%|%m.text%|%m_status%|%trigger.words[0]%|%trigger.data.user_id%|%trigger.role%|%m%|%m.match%|%m.9%"
                     })
             };
             await service.SaveCustomActionAsync(action);
@@ -1172,9 +1187,9 @@ public class ActionServiceTests {
                     null, userData: """{"user_id":"77"}""");
             }
 
-            Assert.Equal("10|20|hi there|true|x=10|77|moderator",
+            Assert.Equal("10|20|hi there|true|x=10|77|moderator|20 10 hi there|x=10 y=20 hi there|20 10 hi there",
                 await RunAsync(() => Chat("!PostIt x=10 y=20 hi there", "Molly", true)));
-            Assert.Equal("|||false|nope|77|viewer", await RunAsync(() => Chat("!postit nope", "alice", false)));
+            Assert.Equal("|||false|nope|77|viewer|||", await RunAsync(() => Chat("!postit nope", "alice", false)));
             Assert.False(Chat("!postit x=1 y=2 hi", "eve", false));
 
             bool External(string extra) {
@@ -1185,7 +1200,7 @@ public class ActionServiceTests {
 
             Assert.False(External(""","role":"viewer" """));
             Assert.False(External(""","role":"not a role" """));
-            Assert.Equal("1|2|hey|true|x=1|5|broadcaster",
+            Assert.Equal("1|2|hey|true|x=1|5|broadcaster|2 1 hey|x=1 y=2 hey|2 1 hey",
                 await RunAsync(() => External(""","data":{"user_id":5}""")));
 
             command.Name = "note";
@@ -1194,7 +1209,7 @@ public class ActionServiceTests {
                 .Single(n => n.Step.Type == ActionStepType.Trigger).Step.TargetName);
 
             await using (var db = new AppDbContext(options)) {
-                string stored = StateValueHelper.Get<string>(db, StateKeys.CustomCommands);
+                var stored = StateValueHelper.Get<string>(db, StateKeys.CustomCommands);
                 CustomCommand loaded = Assert.Single(
                     JsonSerializer.Deserialize<List<CustomCommand>>(stored, ActionGraph.JsonOptions)!);
                 Assert.Equal(command.Sources, loaded.Sources);
@@ -1212,8 +1227,125 @@ public class ActionServiceTests {
     }
 
     [Fact]
+    public async Task WidgetSteps_AddModifyAndRemoveActionWidgets() {
+        (ActionService service, _, DbContextOptions<AppDbContext> options, SqliteConnection conn) = await SetupAsync();
+        await using SqliteConnection __ = conn;
+        CancellationToken ct = TestContext.Current.CancellationToken;
+
+        IWidgetFileSystem previousFiles = WidgetFiles.Current;
+        WidgetFiles.Current = new WidgetPackFileSystem();
+        string folder = Path.Combine(Path.GetTempPath(), $"sm_widgets_{Guid.NewGuid():N}");
+        var upserts = new List<(bool Visible, bool Reload)>();
+        var removed = new List<Guid>();
+        Action<Widget, bool> onUpsert = (widget, reload) => upserts.Add((widget.Visibility, reload));
+        Action<Guid, Guid> onRemove = (_, widgetId) => removed.Add(widgetId);
+        OverlayEvents.WidgetUpserted += onUpsert;
+        OverlayEvents.WidgetRemoved += onRemove;
+
+        try {
+            string pack = TestPacks.WriteSmw(Path.Combine(folder, "postit", "1-0-0.smw"),
+                TestPacks.WidgetManifestJson("Post-it", packId: "wolf.widgets.postit"), [
+                    new KeyValuePair<string, string>("content/widget.html",
+                        """<link rel="stylesheet" href="widget.css"><div></div>"""),
+                    new KeyValuePair<string, string>("content/widget.css", ":root { --bg: yellow; }"),
+                    new KeyValuePair<string, string>("content/widget.html.json",
+                        """{"Width":200,"Height":150,"Vars":{"Text":{"Type":"String","Value":"hi"}}}""")
+                ]);
+            var route = new Route { Name = "Main" };
+            await SeedAsync();
+
+            var ctx = new ActionContext(SubathonEventSource.WheelSpin, "test", "widgets");
+            ActionGraph addAndModify = ActionGraph.Sequence(
+                new ActionStep {
+                    Type = ActionStepType.AddWidget, Target = "wolf.widgets.postit", Scope = $"{route.Id}",
+                    OutputVariable = "widget", Body = "x=12\ny=34\njs.Text=hello\ncss.--bg=pink\nnope=1\nwidth=0"
+                },
+                new ActionStep {
+                    Type = ActionStepType.RegexMatch, Scope = "no numbers here", Body = @"x=(\d+)",
+                    OutputVariable = "pos"
+                },
+                new ActionStep {
+                    Type = ActionStepType.ModifyWidget, Target = "wolf.widgets.postit", Key = "%widget%",
+                    Body = "y=99\nvisible=false\nx=%pos.1%"
+                });
+            Assert.True(addAndModify.IsValid(out string error), error);
+            Assert.Equal(ActionRunResult.Done, await service.RunAsync(Guid.NewGuid(), addAndModify, ctx));
+
+            Widget added = Assert.Single(await LoadWidgetsAsync());
+            Assert.Equal(8, added.ActionKey?.Length);
+            Assert.Equal((12f, 99f, 200, 150, false), (added.X, added.Y, added.Width, added.Height, added.Visibility));
+            Assert.Equal("hello", added.JsVariables.Single(v => v.Name == "Text").Value);
+            Assert.Equal("pink", added.CssVariables.Single(v => v.Name == "bg").Value);
+            Assert.Equal([(true, true), (false, false)], upserts);
+
+            var missingOverlay = new ActionStep {
+                Type = ActionStepType.AddWidget, Target = "wolf.widgets.postit", Scope = $"{Guid.NewGuid()}",
+                ScopeName = "Nope"
+            };
+            Assert.Equal(ActionRunResult.Paused,
+                await service.RunAsync(Guid.NewGuid(), ActionGraph.Sequence(missingOverlay), ctx));
+            var takenKey = new ActionStep {
+                Type = ActionStepType.AddWidget, Target = "wolf.widgets.postit", Scope = "main",
+                Key = added.ActionKey
+            };
+            Assert.Equal(ActionRunResult.Paused,
+                await service.RunAsync(Guid.NewGuid(), ActionGraph.Sequence(takenKey), ctx));
+            var otherKind = new ActionStep {
+                Type = ActionStepType.ModifyWidget, Target = "other.pack", Key = added.ActionKey, Body = "x=1"
+            };
+            Assert.Equal(ActionRunResult.Paused,
+                await service.RunAsync(Guid.NewGuid(), ActionGraph.Sequence(otherKind), ctx));
+
+            ActionGraph removeOthers = ActionGraph.Sequence(
+                new ActionStep { Type = ActionStepType.RemoveWidget, Key = "missing" },
+                new ActionStep { Type = ActionStepType.RemoveActionWidgets, Widgets = ["other.pack"] });
+            Assert.Equal(ActionRunResult.Done, await service.RunAsync(Guid.NewGuid(), removeOthers, ctx));
+            Assert.Single(await LoadWidgetsAsync());
+
+            var removeOnMain = new ActionStep {
+                Type = ActionStepType.RemoveActionWidgets, Widgets = ["wolf.widgets.postit"],
+                Overlays = [$"{route.Id}"]
+            };
+            Assert.Equal(ActionRunResult.Done,
+                await service.RunAsync(Guid.NewGuid(), ActionGraph.Sequence(removeOnMain), ctx));
+            Assert.Empty(await LoadWidgetsAsync());
+            Assert.Equal([added.Id], removed);
+
+            async Task SeedAsync() {
+                await using var db = new AppDbContext(options);
+                db.Routes.Add(route);
+                db.WidgetCatalogEntries.Add(new WidgetCatalogEntry {
+                    PackPath = pack, PackId = "wolf.widgets.postit", Name = "Post-it", Version = "1.0.0",
+                    Entry = "content/widget.html"
+                });
+                await db.SaveChangesAsync(ct);
+            }
+        }
+        finally {
+            OverlayEvents.WidgetUpserted -= onUpsert;
+            OverlayEvents.WidgetRemoved -= onRemove;
+            WidgetFiles.Current = previousFiles;
+            TestPacks.ResetPathCaches();
+
+            try {
+                Directory.Delete(folder, true);
+            }
+            catch {
+                /**/
+            }
+        }
+
+        async Task<List<Widget>> LoadWidgetsAsync() {
+            await using var db = new AppDbContext(options);
+            return await db.Widgets.AsNoTracking().Include(w => w.CssVariables).Include(w => w.JsVariables)
+                .ToListAsync(ct);
+        }
+    }
+
+    [Fact]
     public void Fill_EscapesJsonBodiesAndUrls_OnlyWhenTicked() {
         const string typed = "say \"hi\" & bye";
+
         string? Resolve(string token) {
             return token switch {
                 "text" => typed,

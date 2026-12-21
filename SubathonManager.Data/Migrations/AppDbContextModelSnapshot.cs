@@ -859,6 +859,10 @@ namespace SubathonManager.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ActionKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("DocsUrl")
                         .HasColumnType("TEXT");
 

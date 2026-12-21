@@ -7,9 +7,15 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Nodify.Avalonia;
+using SubathonManager.Core;
 using SubathonManager.Core.Enums;
+using SubathonManager.Core.Models;
 using SubathonManager.Core.Objects;
+using SubathonManager.Data;
 
 namespace SubathonManager.UI.Views.Actions;
 
@@ -33,7 +39,7 @@ public partial class ActionEditorWindow {
                      .OrderBy(g => g.Contains(ActionStepType.Trigger) ? 0 : 1)) {
             var buttons = new StackPanel { Spacing = 4 };
             var section = new Expander {
-                Header = group.Key, IsExpanded = true, HorizontalAlignment = HorizontalAlignment.Stretch,
+                Header = group.Key, IsExpanded = !_collapsedGroups.Contains(group.Key), HorizontalAlignment = HorizontalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(6, 4),
                 Content = buttons
             };
@@ -67,6 +73,30 @@ public partial class ActionEditorWindow {
             AddStep(item);
             e.Handled = true;
         };
+    }
+
+    private void LoadCollapsedGroups() {
+        try {
+            using AppDbContext db = AppServices.Provider.GetRequiredService<IDbContextFactory<AppDbContext>>()
+                .CreateDbContext();
+            _collapsedGroups.UnionWith(StateValueHelper.Get(db, StateKeys.ActionPaletteCollapsed, "")!
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+        catch (Exception ex) {
+            _logger?.LogWarning(ex, "[ActionEditor] Could not read which step groups were collapsed");
+        }
+    }
+
+    private void SaveCollapsedGroups() {
+        try {
+            using AppDbContext db = AppServices.Provider.GetRequiredService<IDbContextFactory<AppDbContext>>()
+                .CreateDbContext();
+            StateValueHelper.Set(db, StateKeys.ActionPaletteCollapsed, string.Join('\n', _collapsedGroups));
+            db.SaveChanges();
+        }
+        catch (Exception ex) {
+            _logger?.LogWarning(ex, "[ActionEditor] Could not save which step groups were collapsed");
+        }
     }
 
     private static bool PaletteMatches(string group, PaletteItem item, string query) {
@@ -109,6 +139,9 @@ public partial class ActionEditorWindow {
         switch (type) {
             case ActionStepType.Wait:
                 step.Seconds = 5;
+                break;
+            case ActionStepType.AddWidget:
+                step.OutputVariable = "widget";
                 break;
             case ActionStepType.AddTime:
             case ActionStepType.SubtractTime:

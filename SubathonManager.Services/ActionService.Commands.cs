@@ -136,9 +136,16 @@ public partial class ActionService {
             return false;
         }
 
-        progress.SetOutput(step.OutputVariable, match.Value, match.Success ? "true" : "false");
-        foreach (string group in regex.GetGroupNames().Where(g => g != "0"))
-            progress.SetVariable($"{step.OutputVariable}.{group}", match.Groups[group].Value);
+        string name = step.OutputVariable;
+        List<string> groups = match.Groups.Cast<Group>().Skip(1).Select(g => g.Value).ToList();
+        string value = groups.Count == 0 ? match.Value : string.Join(' ', groups.Where(g => g.Length > 0));
+
+        progress.SetOutput(name, value, match.Success ? "true" : "false");
+        for (var i = 1; i < match.Groups.Count; i++) progress.SetVariable($"{name}.{i}", match.Groups[i].Value);
+        foreach (string group in regex.GetGroupNames().Where(g => !int.TryParse(g, out _)))
+            progress.SetVariable($"{name}.{group}", match.Groups[group].Value);
+
+        progress.SetVariable($"{name}{ActionRunProgress.MatchSuffix}", match.Value);
         return true;
     }
 }

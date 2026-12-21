@@ -292,10 +292,11 @@ public partial class MainWindow {
         return _editWindow == null;
     }
 
-    internal void OpenRouteEditor(Route route) {
+    internal void OpenRouteEditor(Route route, Guid? widgetId = null) {
         if (_editWindow != null) {
             if (_editWindow.EditorRouteId == route.Id) {
                 _editWindow.Activate();
+                if (widgetId is { } id) _editWindow.SelectWidgetFromEvent(id);
                 return;
             }
 
@@ -305,7 +306,7 @@ public partial class MainWindow {
             }
         }
 
-        var editor = new EditRouteWindow(route.Id);
+        var editor = new EditRouteWindow(route.Id) { SelectOnLoad = widgetId };
         _editWindow = editor;
         _editWindow.RouteSaved += LoadRoutes;
         _editWindow.Closed += (_, _) => {
