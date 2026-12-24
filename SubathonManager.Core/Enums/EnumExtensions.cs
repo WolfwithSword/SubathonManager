@@ -54,6 +54,8 @@ public class EventSourceMetaAttribute : EnumMetaAttribute {
     public int SourceOrder { get; init; } = 99999;
 
     public bool IsExternalSource { get; init; } = false;
+
+    public ChatRole ChatRoles { get; init; } = ChatRole.None;
 }
 
 public class EventTypeMetaAttribute : EnumMetaAttribute {

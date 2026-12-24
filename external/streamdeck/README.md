@@ -8,6 +8,7 @@ app's websocket (`ws://127.0.0.1:<port>/ws`)
 - A key press sends
   `{ "ws_type": "Command", "type": "Command", "command": "<cmd>", "message": "<parameter>", "user": "EXTERNAL", "source": "StreamDeck", "context": "<key>" }`
   and shows the Stream Deck OK/alert overlay based on the app's `command_ack` reply.
+- Custom commands that accept External are in the catalog as !name, and the parameter is all the text after the command
 
 ## Parameter examples
 

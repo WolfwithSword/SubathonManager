@@ -283,6 +283,17 @@ public sealed class SubathonTriggerWatcher(Action<SubathonTrigger, Dictionary<st
                         ? $"{SubathonPromptRunStatus.Active}"
                         : $"{SubathonPromptRunStatus.Completed}"
                 };
+            case SubathonTrigger.CustomCommand:
+                return new Dictionary<string, string> {
+                    ["command"] = "test",
+                    ["message"] = "!test hello world",
+                    ["args"] = "hello world",
+                    ["words"] = """["hello","world"]""",
+                    ["user"] = "TestUser",
+                    ["role"] = "viewer",
+                    ["source"] = $"{SubathonEventSource.Simulated}",
+                    ["data"] = """{"user_id":"12345","display_name":"TestUser"}"""
+                };
             default:
                 return new Dictionary<string, string>();
         }

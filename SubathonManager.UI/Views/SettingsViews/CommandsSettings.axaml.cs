@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Microsoft.Extensions.DependencyInjection;
 using SubathonManager.Core;
@@ -7,6 +8,7 @@ using SubathonManager.Core.Interfaces;
 using SubathonManager.Core.Models;
 using SubathonManager.Core.Objects;
 using SubathonManager.Data;
+using SubathonManager.UI.Views.Actions;
 
 namespace SubathonManager.UI.Views.SettingsViews;
 
@@ -19,6 +21,10 @@ public partial class CommandsSettings : SettingsControl {
     public override void Init(SettingsView host) {
         Host = host;
         SuppressUnsavedChanges(InitCommandSettings);
+    }
+
+    private void CustomCommands_Click(object? sender, RoutedEventArgs e) {
+        CustomCommandsWindow.Open(TopLevel.GetTopLevel(this) as Window);
     }
 
     internal override void UpdateStatus(IntegrationConnection? connection) {

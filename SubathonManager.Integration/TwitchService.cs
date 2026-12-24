@@ -1,5 +1,6 @@
 ﻿using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using SubathonManager.Core;
 using SubathonManager.Core.Enums;
@@ -282,12 +283,34 @@ public class TwitchService(
         if (!string.IsNullOrWhiteSpace(message) && message.StartsWith('!'))
             CommandService.ChatCommandRequest(SubathonEventSource.Twitch, message,
                 e.ChatMessage.Username, // DisplayName
-                isBroadcaster, isMod, isVip, DateTime.Now);
+                isBroadcaster, isMod, isVip, DateTime.Now, userData: UserData(e.ChatMessage));
         else if (e.ChatMessage.DisplayName.Equals("blerp", StringComparison.InvariantCultureIgnoreCase)
                  && config.GetBool("Extensions", "Blerp.Enabled", true))
             BlerpChatService.ParseMessage(e.ChatMessage.Message, SubathonEventSource.Twitch);
 
         return Task.CompletedTask;
+    }
+
+    private static string UserData(ChatMessage message) {
+        return JsonSerializer.Serialize(new {
+            user_id = message.UserId,
+            display_name = message.DisplayName,
+            color = message.HexColor,
+            badges = message.Badges?.Select(b => new { name = b.Key, version = b.Value }),
+            is_subscriber = message.UserDetail.IsSubscriber,
+            subscribed_months = message.SubscribedMonthCount,
+            is_first_message = message.IsFirstMessage,
+            message_id = message.Id,
+            reward_id = message.CustomRewardId,
+            reply = message.ChatReply == null
+                ? null
+                : new {
+                    message_id = message.ChatReply.ParentMsgId,
+                    user_id = message.ChatReply.ParentUserId,
+                    user = message.ChatReply.ParentUserLogin,
+                    message = message.ChatReply.ParentMsgBody
+                }
+        });
     }
 
     private async Task InitializeEventSubAsync() {

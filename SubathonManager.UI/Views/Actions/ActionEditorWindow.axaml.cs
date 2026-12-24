@@ -64,9 +64,12 @@ public partial class ActionEditorWindow : Window {
         Editor.ItemsDragCompletedCommand = new EditorCommand(_ => MarkDirty());
         Editor.SelectionChanged += (_, _) => ShowSelection();
 
+        LoadCollapsedGroups();
         BuildPalette();
         BuildVariablesPanel();
         TriggerEventTypes.SelectionChanged += (_, _) => TriggerField_Changed(null, new RoutedEventArgs());
+        TriggerCommandBox.SelectionChanged += (_, _) => TriggerField_Changed(null, new RoutedEventArgs());
+        WireWidgetPanel();
         AttachNodeMenus();
         LoadHeader();
         ShowSelection();
@@ -95,6 +98,7 @@ public partial class ActionEditorWindow : Window {
             Dispatcher.UIThread.Post(ResetDirty, DispatcherPriority.Background);
         };
         Closing += Window_Closing;
+        Closed += (_, _) => SaveCollapsedGroups();
     }
 
     private ActionGraph Graph => _action.Graph;
@@ -105,6 +109,10 @@ public partial class ActionEditorWindow : Window {
     private ActionNode? SelectedNode => SelectedVm?.Node;
 
     public event Action<Guid>? Saved;
+
+    public static bool IsOpen(Guid id) {
+        return OpenEditors.ContainsKey(id);
+    }
 
     public static ActionEditorWindow Open(CustomAction action) {
         if (OpenEditors.TryGetValue(action.Id, out ActionEditorWindow? existing)) {

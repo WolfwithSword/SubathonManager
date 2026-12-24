@@ -54,7 +54,8 @@ public partial class MixItUpSettings : SettingsControl {
 
     private void BuildTriggerRows() {
         IEnumerable<SubathonTrigger> triggers =
-            Enum.GetValues<SubathonTrigger>().OrderBy(t => t.GetOrderNumber());
+            Enum.GetValues<SubathonTrigger>().Where(t => t != SubathonTrigger.CustomCommand) // actions only
+                .OrderBy(t => t.GetOrderNumber());
         foreach (SubathonTrigger trigger in triggers) {
             
             var panel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 2) };

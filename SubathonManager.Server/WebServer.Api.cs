@@ -9,6 +9,7 @@ using SubathonManager.Core;
 using SubathonManager.Core.Enums;
 using SubathonManager.Core.Events;
 using SubathonManager.Core.Models;
+using SubathonManager.Core.Objects;
 using SubathonManager.Data;
 using SubathonManager.Integration;
 using SubathonManager.Server.Interfaces;
@@ -273,6 +274,10 @@ public partial class WebServer {
     }
 
     internal static object[] BuildCommandCatalog() {
+        IEnumerable<CustomCommand> custom =
+            (AppServices.Provider?.GetService<ActionService>()?.CustomCommands ?? [])
+            .Where(c => c.Enabled && c.Sources.Contains(SubathonEventSource.External));
+
         return Enum.GetValues<SubathonCommandType>()
             .Where(c => c is not (SubathonCommandType.None or SubathonCommandType.Unknown))
             .Select(object (c) => new {
@@ -280,7 +285,13 @@ public partial class WebServer {
                 description = c.GetDescription(),
                 requires_parameter = c.IsParametersRequired(),
                 is_control = c.IsControlTypeCommand()
-            }).ToArray();
+            })
+            .Concat(custom.Select(object (c) => new {
+                command = $"!{c.Name}",
+                description = $"!{c.Name}",
+                requires_parameter = true,
+                is_control = false
+            })).ToArray();
     }
 
     internal async Task HandleCommandsRequestAsync(IHttpContext ctx) {

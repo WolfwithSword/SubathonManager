@@ -211,6 +211,7 @@ public static class OverlayPorter {
                 visibility = w.Visibility,
                 docsUrl = w.DocsUrl,
                 globals = WidgetMetaGlobals.From(w, plan.GlobalTypes),
+                actionKey = w.ActionKey,
                 cssVariables = w.CssVariables.Select(v => new { name = v.Name, value = v.Value }),
                 jsVariables = jsVars
             };
@@ -339,6 +340,8 @@ public static class OverlayPorter {
         var newJsVariables = new List<JsVariable>();
         var repointedWidgets = new List<Widget>();
         var requiredGlobals = new Dictionary<string, ActionValueType>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> takenKeys = (await db.Widgets.Where(w => w.ActionKey != null)
+            .Select(w => w.ActionKey!).ToListAsync()).ToHashSet();
 
         foreach (ManifestWidget mw in manifestWidgets) {
             JsonElement wEl = mw.Element;
@@ -376,7 +379,8 @@ public static class OverlayPorter {
                     Type = widgetType,
                     Visibility = wEl.GetProperty("visibility").GetBoolean(),
                     DocsUrl = wEl.TryGetProperty("docsUrl", out JsonElement du) ? du.GetString() : null,
-                    GlobalVars = widgetGlobals?.ToWidgetValue() ?? string.Empty
+                    GlobalVars = widgetGlobals?.ToWidgetValue() ?? string.Empty,
+                    ActionKey = ReadActionKey(wEl, takenKeys)
                 };
 
                 JsonElement pos = wEl.GetProperty("position");
@@ -455,6 +459,13 @@ public static class OverlayPorter {
     }
 
     private record ManifestWidget(JsonElement Element, string HtmlAbsPath, string OverlayFolder, string? PackFolder);
+
+    private static string? ReadActionKey(JsonElement widgetElem, HashSet<string> taken) {
+        string? key = widgetElem.TryGetProperty("actionKey", out JsonElement el) && el.ValueKind == JsonValueKind.String
+            ? el.GetString()?.Trim()
+            : null;
+        return string.IsNullOrEmpty(key) || key.Length > 128 || !taken.Add(key) ? null : key;
+    }
 
     private static WidgetMetaGlobals? ReadGlobals(JsonElement widgetElem) {
         if (!widgetElem.TryGetProperty("globals", out JsonElement el) || el.ValueKind != JsonValueKind.Object) return null;

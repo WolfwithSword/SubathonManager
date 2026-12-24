@@ -356,7 +356,7 @@
                 <TextBlock Text="Name" FontSize="12" />
                 <TextBox x:Name="RouteNameBox" Margin="0,4,0,8" PlaceholderText="Overlay Name..."
                          VerticalContentAlignment="Center" />
-                
+
                 <Grid>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                         <StackPanel Margin="0,2,2,2">
@@ -370,9 +370,9 @@
                                      PlaceholderText="1080" VerticalContentAlignment="Center" />
                         </StackPanel>
                     </StackPanel>
-                    
+
                     <Button x:Name="OBSCanvasSyncBtn" HorizontalAlignment="Right" Margin="0 18 2 0"
-                            ToolTip.Tip="Sync Overlay Dimensions to an OBS Canvas" 
+                            ToolTip.Tip="Sync Overlay Dimensions to an OBS Canvas"
                             Click="ShowObsCanvasSelection_Click"
                             IsVisible="{Binding ObsConnected, RelativeSource={RelativeSource AncestorType=Window}}"
                             Width="128" Height="32" VerticalAlignment="Center" Cursor="Hand">
@@ -423,107 +423,145 @@
 
             <ScrollViewer Grid.Row="2" x:Name="WidgetsScroll" VerticalScrollBarVisibility="Auto">
                 <Panel>
-                <Border x:Name="WidgetDropLine" Height="3" CornerRadius="2" VerticalAlignment="Top" ZIndex="10"
-                        IsVisible="False" IsHitTestVisible="False"
-                        Background="{DynamicResource AccentFillColorDefaultBrush}" />
-                <ItemsControl x:Name="WidgetsList">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Classes="widgetcard" Margin="0,0,0,8" Padding="0"
-                                    Background="{DynamicResource UiBrushControlBackground}"
-                                    DoubleTapped="WidgetCard_DoubleTapped">
-                                <Border.ContextFlyout>
-                                    <MenuFlyout>
-                                        <MenuItem Header="Open Folder" Tag="{Binding}" Click="OpenWidgetFolder_Click"
-                                                  ToolTip.Tip="Reveal this widget's file in your file manager">
-                                            <MenuItem.Icon>
-                                                <ctl:SymIcon Glyph="FolderOpen16" />
-                                            </MenuItem.Icon>
-                                        </MenuItem>
-                                        <Separator />
-                                        <MenuItem Header="Export Packed Widget" Tag="{Binding}"
-                                                  Click="ExportWidget_Click"
-                                                  IsEnabled="{Binding Type, Converter={StaticResource WidgetIsHtml}}"
-                                                  ToolTip.Tip="Package this widget and its current settings into a portable .smw file">
-                                            <MenuItem.Icon>
-                                                <ctl:SymIcon Glyph="ArrowExportUp16" />
-                                            </MenuItem.Icon>
-                                        </MenuItem>
-                                        <MenuItem Header="Unpack Widget" Tag="{Binding}" Click="UnpackWidget_Click"
-                                                  IsVisible="{Binding HtmlPath, Converter={StaticResource WidgetIsPacked}}"
-                                                  ToolTip.Tip="Extract this packaged widget to loose files so its source can be edited">
-                                            <MenuItem.Icon>
-                                                <ctl:SymIcon Glyph="ArrowDownload16" />
-                                            </MenuItem.Icon>
-                                        </MenuItem>
-                                    </MenuFlyout>
-                                </Border.ContextFlyout>
-                                <Border x:Name="WidgetDirtyBorder" CornerRadius="4" BorderThickness="2"
-                                        BorderBrush="Transparent"
-                                        Padding="10" Tag="{Binding Id}" Loaded="WidgetDirtyBorder_Loaded"
-                                        Unloaded="WidgetDirtyBorder_Unloaded">
-                                    <Grid ColumnDefinitions="Auto,*">
-                                        <Border Grid.Column="0" Width="18" Margin="-6,0,4,0" Background="Transparent"
-                                                Cursor="SizeAll" Tag="{Binding}"
-                                                ToolTip.Tip="Drag to change the layer order"
-                                                PointerPressed="WidgetGrip_PointerPressed"
-                                                PointerMoved="WidgetGrip_PointerMoved"
-                                                PointerReleased="WidgetGrip_PointerReleased"
-                                                PointerCaptureLost="WidgetGrip_PointerCaptureLost">
-                                            <ctl:SymIcon Glyph="ReOrderDotsVertical20" Opacity="0.6"
-                                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Stretch">
-                                            <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
-                                                       TextWrapping="Wrap" ToolTip.Tip="{Binding Name}" />
-                                            <TextBlock Text="{Binding Z, StringFormat='Z: {0}'}" FontSize="11"
-                                                       Foreground="{DynamicResource UiBrushTextTertiary}" />
-                                            <TextBlock FontSize="10" FontStyle="Italic" Foreground="#FF6B8FC9"
-                                                       Text="{Binding Converter={StaticResource AssetTypeLabel}}" />
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Classes="actions" Orientation="Horizontal"
-                                                    VerticalAlignment="Top"
-                                                    ZIndex="1" HorizontalAlignment="Right">
-                                            <Button Classes="opaquesecondary iconbtn" Padding="2" Margin="2,0"
-                                                    ToolTip.Tip="Toggle Visibility" Click="ToggleVisibility_Click"
-                                                    Width="24" Height="24">
-                                                <ctl:SymIcon Glyph="Eye16" Loaded="VisibilityIcon_Loaded" />
-                                            </Button>
-                                            <Button Classes="accent iconbtn" Padding="2" Margin="2,0"
-                                                    ToolTip.Tip="Move Up" Click="MoveUp_Click" Width="24" Height="24">
-                                                <ctl:SymIcon Glyph="ChevronUp16" />
-                                            </Button>
-                                            <Button Classes="accent iconbtn" Padding="2" Margin="2,0"
-                                                    ToolTip.Tip="Move Down" Click="MoveDown_Click" Width="24"
-                                                    Height="24">
-                                                <ctl:SymIcon Glyph="ChevronDown16" />
-                                            </Button>
-                                            <Button Classes="opaquesecondary iconbtn" Padding="2" Margin="2,0"
-                                                    ToolTip.Tip="Edit" Click="EditWidget_Click" Width="24" Height="24">
-                                                <ctl:SymIcon Glyph="Edit16" />
-                                            </Button>
-                                            <Button Classes="opaquesecondary iconbtn" Padding="2" Margin="2,0"
-                                                    ToolTip.Tip="Copy" Click="CopyWidget_Click" Width="24" Height="24">
-                                                <ctl:SymIcon Glyph="Copy16" />
-                                            </Button>
-                                            <Button Classes="danger iconbtn" Padding="2" Margin="2,0"
-                                                    ToolTip.Tip="Delete" Click="DeleteWidget_Click" Width="24"
-                                                    Height="24">
-                                                <ctl:SymIcon Glyph="Delete16" />
-                                            </Button>
-                                        </StackPanel>
-                                        <Button Grid.Column="1" Classes="accent" Padding="8,2" FontSize="11" ZIndex="1"
-                                                VerticalAlignment="Bottom" HorizontalAlignment="Right"
-                                                Tag="{Binding}" Click="UpdateWidgetVersion_Click"
-                                                Content="Update Available"
-                                                IsVisible="{Binding HtmlPath, Converter={StaticResource WidgetHasUpdate}}"
-                                                ToolTip.Tip="{Binding HtmlPath, Converter={StaticResource WidgetUpdateLabel}}" />
-                                    </Grid>
+                    <Border x:Name="WidgetDropLine" Height="3" CornerRadius="2" VerticalAlignment="Top" ZIndex="10"
+                            IsVisible="False" IsHitTestVisible="False"
+                            Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                    <ItemsControl x:Name="WidgetsList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Classes="widgetcard" Margin="0,0,0,8" Padding="0"
+                                        Background="{DynamicResource UiBrushControlBackground}"
+                                        DoubleTapped="WidgetCard_DoubleTapped">
+                                    <Border.ContextFlyout>
+                                        <MenuFlyout>
+                                            <MenuItem Header="Open Folder" Tag="{Binding}"
+                                                      Click="OpenWidgetFolder_Click"
+                                                      ToolTip.Tip="Reveal this widget's file in your file manager">
+                                                <MenuItem.Icon>
+                                                    <ctl:SymIcon Glyph="FolderOpen16" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Allow Actions Control" Tag="{Binding}"
+                                                      Click="ToggleActionManaged_Click">
+                                                <MenuItem.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="HtmlPath"
+                                                                 Converter="{StaticResource WidgetIsPacked}" />
+                                                        <Binding Path="ActionKey"
+                                                                 Converter="{x:Static StringConverters.IsNullOrEmpty}" />
+                                                    </MultiBinding>
+                                                </MenuItem.IsVisible>
+                                                <MenuItem.Icon>
+                                                    <ctl:SymIcon Glyph="Flash16" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Revoke Actions Control" Tag="{Binding}"
+                                                      Click="ToggleActionManaged_Click"
+                                                      IsVisible="{Binding ActionKey, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                                                <MenuItem.Icon>
+                                                    <ctl:SymIcon Glyph="FlashOff16" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <Separator />
+                                            <MenuItem Header="Export Packed Widget" Tag="{Binding}"
+                                                      Click="ExportWidget_Click"
+                                                      IsEnabled="{Binding Type, Converter={StaticResource WidgetIsHtml}}"
+                                                      ToolTip.Tip="Package this widget and its current settings into a portable .smw file">
+                                                <MenuItem.Icon>
+                                                    <ctl:SymIcon Glyph="ArrowExportUp16" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                            <MenuItem Header="Unpack Widget" Tag="{Binding}" Click="UnpackWidget_Click"
+                                                      IsVisible="{Binding HtmlPath, Converter={StaticResource WidgetIsPacked}}"
+                                                      ToolTip.Tip="Extract this packaged widget to loose files so its source can be edited">
+                                                <MenuItem.Icon>
+                                                    <ctl:SymIcon Glyph="ArrowDownload16" />
+                                                </MenuItem.Icon>
+                                            </MenuItem>
+                                        </MenuFlyout>
+                                    </Border.ContextFlyout>
+                                    <Border x:Name="WidgetDirtyBorder" CornerRadius="4" BorderThickness="2"
+                                            BorderBrush="Transparent"
+                                            Padding="10" Tag="{Binding Id}" Loaded="WidgetDirtyBorder_Loaded"
+                                            Unloaded="WidgetDirtyBorder_Unloaded">
+                                        <Grid ColumnDefinitions="Auto,*">
+                                            <Border Grid.Column="0" Width="18" Margin="-6,0,4,0"
+                                                    Background="Transparent"
+                                                    Cursor="SizeAll" Tag="{Binding}"
+                                                    ToolTip.Tip="Drag to change the layer order"
+                                                    PointerPressed="WidgetGrip_PointerPressed"
+                                                    PointerMoved="WidgetGrip_PointerMoved"
+                                                    PointerReleased="WidgetGrip_PointerReleased"
+                                                    PointerCaptureLost="WidgetGrip_PointerCaptureLost">
+                                                <ctl:SymIcon Glyph="ReOrderDotsVertical20" Opacity="0.6"
+                                                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center"
+                                                        HorizontalAlignment="Stretch">
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                                                           TextWrapping="Wrap" ToolTip.Tip="{Binding Name}" />
+                                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                                    <TextBlock Text="{Binding Z, StringFormat='Z: {0}'}" FontSize="11"
+                                                               VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource UiBrushTextTertiary}" />
+                                                    <Button Classes="iconbtn" Width="18" Height="18" Padding="0"
+                                                            Background="Transparent" BorderThickness="0"
+                                                            Tag="{Binding}" Click="CopyActionKey_Click"
+                                                            IsVisible="{Binding ActionKey, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                            ToolTip.Tip="{Binding ActionKey, StringFormat='Action key: {0}'}">
+                                                        <ctl:SymIcon Glyph="Flash12" Foreground="#1CB896" />
+                                                    </Button>
+                                                </StackPanel>
+                                                <TextBlock FontSize="10" FontStyle="Italic" Foreground="#FF6B8FC9"
+                                                           Text="{Binding Converter={StaticResource AssetTypeLabel}}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Classes="actions" Orientation="Horizontal"
+                                                        VerticalAlignment="Top"
+                                                        ZIndex="1" HorizontalAlignment="Right">
+                                                <Button Classes="opaquesecondary iconbtn" Padding="2" Margin="2,0"
+                                                        ToolTip.Tip="Toggle Visibility" Click="ToggleVisibility_Click"
+                                                        Width="24" Height="24">
+                                                    <ctl:SymIcon Glyph="Eye16" Loaded="VisibilityIcon_Loaded" />
+                                                </Button>
+                                                <Button Classes="accent iconbtn" Padding="2" Margin="2,0"
+                                                        ToolTip.Tip="Move Up" Click="MoveUp_Click" Width="24"
+                                                        Height="24">
+                                                    <ctl:SymIcon Glyph="ChevronUp16" />
+                                                </Button>
+                                                <Button Classes="accent iconbtn" Padding="2" Margin="2,0"
+                                                        ToolTip.Tip="Move Down" Click="MoveDown_Click" Width="24"
+                                                        Height="24">
+                                                    <ctl:SymIcon Glyph="ChevronDown16" />
+                                                </Button>
+                                                <Button Classes="opaquesecondary iconbtn" Padding="2" Margin="2,0"
+                                                        ToolTip.Tip="Edit" Click="EditWidget_Click" Width="24"
+                                                        Height="24">
+                                                    <ctl:SymIcon Glyph="Edit16" />
+                                                </Button>
+                                                <Button Classes="opaquesecondary iconbtn" Padding="2" Margin="2,0"
+                                                        ToolTip.Tip="Copy" Click="CopyWidget_Click" Width="24"
+                                                        Height="24">
+                                                    <ctl:SymIcon Glyph="Copy16" />
+                                                </Button>
+                                                <Button Classes="danger iconbtn" Padding="2" Margin="2,0"
+                                                        ToolTip.Tip="Delete" Click="DeleteWidget_Click" Width="24"
+                                                        Height="24">
+                                                    <ctl:SymIcon Glyph="Delete16" />
+                                                </Button>
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Classes="accent" Padding="8,2" FontSize="11"
+                                                    ZIndex="1"
+                                                    VerticalAlignment="Bottom" HorizontalAlignment="Right"
+                                                    Tag="{Binding}" Click="UpdateWidgetVersion_Click"
+                                                    Content="Update Available"
+                                                    IsVisible="{Binding HtmlPath, Converter={StaticResource WidgetHasUpdate}}"
+                                                    ToolTip.Tip="{Binding HtmlPath, Converter={StaticResource WidgetUpdateLabel}}" />
+                                        </Grid>
+                                    </Border>
                                 </Border>
-                            </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </Panel>
             </ScrollViewer>
         </Grid>
@@ -702,7 +740,8 @@
                                             <ComboBoxItem Content="All" />
                                             <ComboBoxItem Content="Selected" />
                                         </ComboBox>
-                                        <ctl:FilterPopout x:Name="GlobalVarsPicker" EmptyText="None selected" IsVisible="False" />
+                                        <ctl:FilterPopout x:Name="GlobalVarsPicker" EmptyText="None selected"
+                                                          IsVisible="False" />
                                     </StackPanel>
                                 </Expander>
                             </StackPanel>

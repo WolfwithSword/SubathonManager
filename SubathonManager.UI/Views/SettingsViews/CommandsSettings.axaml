@@ -7,6 +7,7 @@
                        x:Class="SubathonManager.UI.Views.SettingsViews.CommandsSettings">
     <Expander Header="Chat Commands" IsExpanded="False">
         <StackPanel Margin="10,5,0,5">
+            <Button Content="Custom Commands" Margin="4,0,0,10" Click="CustomCommands_Click" />
             <!-- EnumName |       | TBX Name | Cbx Mods | Cbx VIPs | Tbx Whitelist  -->
             <Grid ColumnDefinitions="200,30,200,120,120,*">
                 <TextBlock Text="Command" VerticalAlignment="Center" HorizontalAlignment="Center" />

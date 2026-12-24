@@ -17,10 +17,14 @@ public static class StateKeys {
     public const string WidgetBrowserSkipDeleteConfirm = "WidgetBrowserSkipDeleteConfirm";
     public const string WidgetBrowserAllVersions = "WidgetBrowserAllVersions";
     public const string EditorPreviewLightBg = "EditorPreviewLightBg";
+    public const string ActionPaletteCollapsed = "ActionPaletteCollapsed";
 
     public const string GoalAutoIncrement = "GoalAutoIncrement";
 
     public const string ScheduleSkipDeleteConfirm = "ScheduleSkipDeleteConfirm";
+
+    // json list
+    public const string CustomCommands = "CustomCommands";
 
     // bigint bitmask of enums
     public const string RecentEventsHiddenTypes = "RecentEventsHiddenTypes";

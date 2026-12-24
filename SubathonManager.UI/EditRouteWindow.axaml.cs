@@ -5,11 +5,11 @@ using System.Text.RegularExpressions;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Avalonia.Platform.Storage;
-using Avalonia.Layout;
-using Avalonia.Media;
 using Avalonia.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -42,16 +42,16 @@ public partial class EditRouteWindow : Window {
     private readonly Dictionary<Guid, List<JsVariable>> _unsavedJsVars = new();
     private readonly Dictionary<Guid, Border> _widgetCardBorders = new();
     private readonly ObservableCollection<Widget> _widgets = new();
-    private Widget? _dragWidget;
-    private int _dragTargetIndex = -1;
 
     public readonly Guid EditorRouteId;
+    private bool _closeConfirmed;
     private double _currentScale = 1;
+    private int _dragTargetIndex = -1;
+    private Widget? _dragWidget;
     private string _editUrl = string.Empty;
     private bool _hasPendingCssChanges;
     private bool _hasPendingJsChanges;
     private bool _hasPendingWidgetChanges;
-    private bool _closeConfirmed;
     private string _lastFolder = string.Empty;
     private bool _loadedWebView;
     private Route? _route;
@@ -78,12 +78,17 @@ public partial class EditRouteWindow : Window {
         UiHelpers.EnableClickAwayUnfocus(this);
         LoadPreviewBgPreference();
         TryEnableEditorFileDrop();
+        
+        if (OperatingSystem.IsLinux())
+            PreviewWebView.AdapterPreference = [WebViewAdapterType.WebKitGtk, WebViewAdapterType.WpeWebKit];
+
 
         PreviewWebView.EnvironmentRequested += (_, e) => {
             if (e is WindowsWebView2EnvironmentRequestedEventArgs win)
                 win.AdditionalBrowserArguments = "--autoplay-policy=no-user-gesture-required";
-            if (e is LinuxWpeWebViewEnvironmentRequestedEventArgs linux)
-                linux.PreferWebKitGtkInstead = true;
+            // if (e is LinuxWpeWebViewEnvironmentRequestedEventArgs linux)
+            //     linux.PreferWebKitGtkInstead = true;
+            
             // if (e is GtkWebViewEnvironmentRequestedEventArgs gtkArgs)
             // {
             //     gtkArgs.EphemeralDataManager = true;
@@ -125,12 +130,14 @@ public partial class EditRouteWindow : Window {
         }, null, Timeout.Infinite, Timeout.Infinite);
     }
 
-    public event Action? RouteSaved;
-
     public bool ObsConnected {
         get => GetValue(ObsConnectedProperty);
         set => SetValue(ObsConnectedProperty, value);
     }
+
+    public event Action? RouteSaved;
+
+    public Guid? SelectOnLoad { get; init; }
 
     [GeneratedRegex(@"^-?[\d.]+")]
     private static partial Regex IsNumberRegex();
@@ -165,7 +172,51 @@ public partial class EditRouteWindow : Window {
             WidgetEvents.WidgetSizeUpdated += OnWidgetSizeUpdated;
             WidgetEvents.SelectEditorWidget += SelectWidgetFromEvent;
             WidgetEvents.WidgetActionRequested += OnWidgetActionRequested;
+            OverlayEvents.WidgetUpserted += OnActionWidgetUpserted;
+            OverlayEvents.WidgetRemoved += OnActionWidgetRemoved;
+            if (SelectOnLoad is { } widgetId) SelectWidgetFromEvent(widgetId);
         }
+    }
+
+    private void OnActionWidgetUpserted(Widget widget, bool reload) {
+        if (widget.RouteId != EditorRouteId) return;
+
+        Dispatcher.UIThread.Post(async void () => {
+            try {
+                await ReloadWidgetCardAsync(widget.Id);
+            }
+            catch (Exception ex) {
+                _logger?.LogError(ex, "Failed to show widget {Id} changed by an action", widget.Id);
+            }
+        });
+    }
+
+    private void OnActionWidgetRemoved(Guid routeId, Guid widgetId) {
+        if (routeId != EditorRouteId) return;
+
+        Dispatcher.UIThread.Post(() => {
+            if (_widgets.FirstOrDefault(w => w.Id == widgetId) is { } removed) _widgets.Remove(removed);
+            if (_selectedWidget?.Id == widgetId) PopulateWidgetEditor(null);
+        });
+    }
+
+    private async Task ReloadWidgetCardAsync(Guid widgetId) {
+        await using AppDbContext db = await _factory.CreateDbContextAsync();
+        Widget? fresh = await db.Widgets.Include(w => w.CssVariables)
+            .Include(w => w.JsVariables)
+            .FirstOrDefaultAsync(w => w.Id == widgetId);
+        if (fresh == null) return;
+
+        List<Widget> current = _widgets.ToList();
+        int index = current.FindIndex(w => w.Id == widgetId);
+
+        if (index >= 0) {
+            _widgets[index] = fresh;
+            return;
+        }
+
+        int below = current.FindIndex(w => w.Z < fresh.Z);
+        _widgets.Insert(below < 0 ? _widgets.Count : below, fresh);
     }
 
     private void OnWidgetPositionUpdated(Widget updatedWidget) {
@@ -273,7 +324,7 @@ public partial class EditRouteWindow : Window {
         return sender is Control { DataContext: Widget wi } ? wi : null;
     }
 
-    private void SelectWidgetFromEvent(Guid widgetId) {
+    internal void SelectWidgetFromEvent(Guid widgetId) {
         Dispatcher.UIThread.Post(async void () => {
             if (widgetId == _selectedWidget?.Id && WidgetEditPanel.IsVisible) return;
 
@@ -639,42 +690,9 @@ public partial class EditRouteWindow : Window {
         };
 
         if (widgetType == WidgetType.Html) {
-            WidgetMeta metadata = await helper.ExtractWidgetMetadata(path);
-            newWidget.Width = metadata.Width > 0 ? metadata.Width : 400;
-            newWidget.Height = metadata.Height > 0 ? metadata.Height : 400;
-            newWidget.DocsUrl = metadata.Url;
-            newWidget.GlobalVars = metadata.Globals?.ToWidgetValue() ?? string.Empty;
-
-            db.Widgets.Add(newWidget);
-            await db.SaveChangesAsync();
-
+            WidgetMeta metadata = await helper.AddHtmlWidgetAsync(db, newWidget);
             if (metadata.Globals is { Vars.Count: > 0 } wanted)
                 await ServiceManager.Actions.EnsureTypedGlobalsAsync(wanted.Vars, $"Widget \"{newWidget.Name}\"");
-
-            (List<JsVariable> jsVars, _, _) = helper.LoadNewJsVariables(newWidget, metadata);
-
-            List<WidgetVariableType> allVarTypes = jsVars.Select(j => j.Type).Distinct().ToList();
-            List<WidgetVariableType> missingFontTypes = WidgetVariableTypeHelper.FontVariables.ToList()
-                .Where(x => !allVarTypes.Contains(x)).ToList();
-            foreach (WidgetVariableType fontVar in missingFontTypes)
-                jsVars.Add(new JsVariable {
-                    WidgetId = newWidget.Id,
-                    Type = fontVar,
-                    Name = $"{fontVar}s",
-                    Description = $"Custom font names to include from {fontVar}s, comma separated",
-                    Value = string.Empty
-                });
-
-            if (jsVars.Count > 0) {
-                newWidget.JsVariables = jsVars;
-                db.JsVariables.AddRange(jsVars);
-            }
-
-            await db.SaveChangesAsync();
-
-            newWidget.ScanCssVariables();
-            db.CssVariables.AddRange(newWidget.CssVariables);
-            await db.SaveChangesAsync();
         }
         else {
             if (widgetType == WidgetType.Video) {
@@ -845,6 +863,7 @@ public partial class EditRouteWindow : Window {
         WindowIcons.Apply(dialog);
 
         bool? result = null;
+
         Button MakeButton(string text, bool? value, string? cls = null) {
             var button = new Button { Content = text, MinWidth = 90, Height = 32 };
             if (cls != null) button.Classes.Add(cls);
@@ -886,6 +905,8 @@ public partial class EditRouteWindow : Window {
         WidgetEvents.WidgetScaleUpdated -= OnWidgetScaleUpdated;
         WidgetEvents.SelectEditorWidget -= SelectWidgetFromEvent;
         WidgetEvents.WidgetSizeUpdated -= OnWidgetSizeUpdated;
+        OverlayEvents.WidgetUpserted -= OnActionWidgetUpserted;
+        OverlayEvents.WidgetRemoved -= OnActionWidgetRemoved;
         Loaded -= EditRouteWindow_Loaded;
 
         if (_loadedWebView)

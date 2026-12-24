@@ -63,6 +63,7 @@ public partial class ActionService(
         SubathonEvents.PromptRunUpdate += OnPromptRunUpdate;
         TriggerWatcher.Start();
         await LoadLibraryAsync();
+        await LoadCustomCommandsAsync();
 
         await using AppDbContext db = await factory.CreateDbContextAsync(ct);
         await db.WheelSpinHistories
@@ -173,9 +174,13 @@ public partial class ActionService(
                 return;
         }
 
+        StartTriggered(trigger, step => step.MatchesTrigger(trigger, subathonEvent), values, subathonEvent);
+    }
+
+    private void StartTriggered(SubathonTrigger trigger, Func<ActionStep, bool> matches,
+        Dictionary<string, string> values, SubathonEvent? subathonEvent) {
         foreach (IGrouping<CustomAction, (CustomAction Action, ActionNode Node)> matched in TriggerSteps()
-                     .Where(t => !t.Action.Disabled && !t.Node.Disabled
-                                 && t.Node.Step.MatchesTrigger(trigger, subathonEvent))
+                     .Where(t => !t.Action.Disabled && !t.Node.Disabled && matches(t.Node.Step))
                      .GroupBy(t => t.Action)) {
             HashSet<string> nodes = matched.Select(t => t.Node.Id).ToHashSet(StringComparer.Ordinal);
             _ = RunTriggeredAsync(matched.Key, trigger, nodes, values, subathonEvent);
@@ -281,6 +286,11 @@ public partial class ActionService(
             values["source"] = $"{SubathonEventSource.Simulated}";
         }
 
+        if (trigger == SubathonTrigger.CustomCommand && node.Step.TargetName is { Length: > 0 } command) {
+            values["command"] = command;
+            values["message"] = $"!{command} {values["args"]}";
+        }
+
         values["user"] = values.GetValueOrDefault("user") is { Length: > 0 } user ? user : "CustomAction";
         return RunTriggeredAsync(action, trigger, new HashSet<string>([nodeId]), values,
             new SubathonEvent { Source = SubathonEventSource.Simulated, User = values["user"] },
@@ -302,7 +312,7 @@ public partial class ActionService(
             .Where(r => r.Kind == ActionStoreKind.Global).Select(r => r.Name).ToList();
         Dictionary<string, string?> globals = globalNames.Count == 0 ? [] : await GetGlobalValuesAsync(globalNames);
 
-        return step.Fill(text => ActionStepTypeHelper.ReplaceTokens(text, token => {
+        return step.Fill(token => {
             if (ActionStepTypeHelper.TryGetStoreRef(token, out ActionStoreKind kind, out string name))
                 return (kind == ActionStoreKind.Secret ? GetSecretValue(name) : globals.GetValueOrDefault(name)) ?? "";
             if (progress.TryReadVariable(token, out string saved)) return saved;
@@ -315,7 +325,7 @@ public partial class ActionService(
                    && values.TryGetValue(variable, out string? value)
                 ? value
                 : null;
-        }));
+        });
     }
 
     ////////////////// globals & secrets
@@ -960,6 +970,9 @@ public partial class ActionService(
             case ActionStepType.HttpPost:
                 return await RunWebRequestAsync(step, original, progress, ct);
 
+            case ActionStepType.RegexMatch:
+                return RunRegex(step, original, progress);
+
             case ActionStepType.SetGlobal:
                 return await RunSetGlobalAsync(step, ct);
 
@@ -968,6 +981,18 @@ public partial class ActionService(
 
             case ActionStepType.RunAction:
                 return await RunOtherActionAsync(step, ctx, ct);
+
+            case ActionStepType.AddWidget:
+                return await RunAddWidgetAsync(step, original, progress);
+
+            case ActionStepType.ModifyWidget:
+                return await RunModifyWidgetAsync(step, original);
+
+            case ActionStepType.RemoveWidget:
+                return await RunRemoveWidgetAsync(step);
+
+            case ActionStepType.RemoveActionWidgets:
+                return await RunRemoveActionWidgetsAsync(step);
 
             case ActionStepType.Wait:
                 await Task.Delay(step.Duration, ct); // when here, easier to do a delay vs the timerservice callback

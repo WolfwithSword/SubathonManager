@@ -38,6 +38,8 @@ public partial class WebServer {
 
         OverlayEvents.WidgetVarsUpdated += SendWidgetVarsUpdate;
         OverlayEvents.WidgetRefreshRequested += SendWidgetReload;
+        OverlayEvents.WidgetUpserted += SendWidgetUpsert;
+        OverlayEvents.WidgetRemoved += SendWidgetRemoved;
 
         WheelEvents.WheelSpinStarted += SendWheelSpinStarted;
         WheelEvents.WheelSpinResult += SendWheelSpinResult;
@@ -63,6 +65,8 @@ public partial class WebServer {
 
         OverlayEvents.WidgetVarsUpdated -= SendWidgetVarsUpdate;
         OverlayEvents.WidgetRefreshRequested -= SendWidgetReload;
+        OverlayEvents.WidgetUpserted -= SendWidgetUpsert;
+        OverlayEvents.WidgetRemoved -= SendWidgetRemoved;
 
         WheelEvents.WheelSpinStarted -= SendWheelSpinStarted;
         WheelEvents.WheelSpinResult -= SendWheelSpinResult;
@@ -106,6 +110,30 @@ public partial class WebServer {
         };
         BroadcastObject(data, WebsocketClientMessageType.Overlay);
         _ = SendGlobalsSnapshotAsync(null, widgetId);
+    }
+
+    // might go back and rework my previous widget and ovelray update stuff more with this kind of idea?
+    internal void SendWidgetUpsert(Widget widget, bool reload) {
+        var data = new {
+            type = "widget_upsert",
+            routeId = widget.RouteId.ToString(),
+            widgetId = widget.Id.ToString(),
+            visible = widget.Visibility,
+            x = widget.X, y = widget.Y, z = widget.Z,
+            width = widget.Width, height = widget.Height,
+            scaleX = widget.ScaleX, scaleY = widget.ScaleY,
+            reload
+        };
+        BroadcastObject(data, WebsocketClientMessageType.Overlay);
+        if (reload) _ = SendGlobalsSnapshotAsync(null, widget.Id);
+    }
+
+    internal void SendWidgetRemoved(Guid routeId, Guid widgetId) {
+        BroadcastObject(new {
+            type = "widget_removed",
+            routeId = routeId.ToString(),
+            widgetId = widgetId.ToString()
+        }, WebsocketClientMessageType.Overlay);
     }
 
     ////////////////// globals for widgets
@@ -935,6 +963,46 @@ public partial class WebServer {
                         wrapper.style.top = data.y + 'px';
                     }
                     iframe.src = iframe.src;
+                    return;
+                }
+
+                if (data.type === 'widget_upsert' || data.type === 'widget_removed') {
+                    if (!IS_OVERLAY || data.routeId !== ROUTE_ID) return;
+
+                    if (document.getElementById('chrome-layer')) {
+                        window.location.reload();
+                        return;
+                    }
+
+                    var wrapper = document.querySelector('.widget-wrapper[data-id="' + data.widgetId + '"]');
+
+                    if (data.type === 'widget_removed' || !data.visible) {
+                        if (wrapper) wrapper.remove();
+                        return;
+                    }
+
+                    if (!wrapper) {
+                        wrapper = document.createElement('div');
+                        wrapper.className = 'widget-wrapper';
+                        wrapper.dataset.id = data.widgetId;
+                        var frame = document.createElement('iframe');
+                        frame.src = '/widget/' + data.widgetId + '/';
+                        frame.dataset.widgetId = data.widgetId;
+                        frame.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+                        frame.setAttribute('frameborder', '0');
+                        frame.setAttribute('scrolling', 'no');
+                        wrapper.appendChild(frame);
+                        document.getElementById('overlay').appendChild(wrapper);
+                    } else if (data.reload) {
+                        var reloaded = wrapper.querySelector('iframe');
+                        if (reloaded) reloaded.src = reloaded.src;
+                    }
+
+                    wrapper.style.zIndex = data.z;
+                    wrapper.style.left = data.x + 'px';
+                    wrapper.style.top = data.y + 'px';
+                    if (typeof window.applyWidgetLayout === 'function')
+                        window.applyWidgetLayout(wrapper, data.width, data.height, data.scaleX, data.scaleY);
                     return;
                 }
 

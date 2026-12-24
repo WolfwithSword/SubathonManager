@@ -238,6 +238,85 @@ public partial class Widget {
 
     [MaxLength(4096)] public string GlobalVars { get; set; } = string.Empty;
 
+    [MaxLength(128)] public string? ActionKey { get; set; }
+
+    public static string NewActionKey() {
+        return Guid.NewGuid().ToString("N")[..8];
+    }
+
+    // steps can set this, plus css.<name> and js.<name>
+    public static readonly string[] ActionProperties =
+        ["name", "x", "y", "z", "width", "height", "scale_x", "scale_y", "visible"];
+
+    public string? SetActionProperty(string property, string value) {
+        string name = property.Trim();
+        value = value.Trim();
+
+        if (name.StartsWith("css.", StringComparison.OrdinalIgnoreCase)) {
+            string cssName = name[4..].TrimStart('-');
+            CssVariable? css = CssVariables.FirstOrDefault(v =>
+                v.Name.Equals(cssName, StringComparison.OrdinalIgnoreCase));
+            if (css == null) return $"there is no CSS variable \"{cssName}\"";
+
+            css.Value = value;
+            return null;
+        }
+
+        if (name.StartsWith("js.", StringComparison.OrdinalIgnoreCase)) {
+            JsVariable? js = JsVariables.FirstOrDefault(v =>
+                v.Name.Equals(name[3..], StringComparison.OrdinalIgnoreCase));
+            if (js == null) return $"there is no JS variable \"{name[3..]}\"";
+
+            js.Value = value;
+            return null;
+        }
+
+        switch (name.ToLowerInvariant()) {
+            case "name":
+                if (value.Length == 0) return "name can't be blank";
+                Name = value;
+                return null;
+            case "visible":
+                if (value is "1" or "0") Visibility = value == "1";
+                else if (bool.TryParse(value, out bool visible)) Visibility = visible;
+                else return $"visible needs true or false, got \"{value}\"";
+                return null;
+        }
+
+        if (!ActionProperties.Contains(name, StringComparer.OrdinalIgnoreCase))
+            return $"there is no property \"{name}\"";
+        if (!Utils.TryParseAmount(value, out double amount)) return $"{name} needs a number, got \"{value}\"";
+
+        switch (name.ToLowerInvariant()) {
+            case "x":
+                X = (float)amount;
+                break;
+            case "y":
+                Y = (float)amount;
+                break;
+            case "z":
+                Z = (int)Math.Round(amount);
+                break;
+            case "width" or "height" when amount < 1:
+            case "scale_x" or "scale_y" when amount <= 0:
+                return $"{name} needs to be above 0, got \"{value}\"";
+            case "width":
+                Width = (int)Math.Round(amount);
+                break;
+            case "height":
+                Height = (int)Math.Round(amount);
+                break;
+            case "scale_x":
+                ScaleX = (float)amount;
+                break;
+            case "scale_y":
+                ScaleY = (float)amount;
+                break;
+        }
+
+        return null;
+    }
+
     public const string AllGlobals = "*";
 
     [NotMapped] public bool ListensToAllGlobals => GlobalVars.Trim() == AllGlobals;
@@ -263,19 +342,19 @@ public partial class Widget {
     }
 
     public Widget Clone(Guid? routeId, string? newName, int? newZ) {
-        var widget = new Widget(string.IsNullOrEmpty(newName) ? Name : newName, HtmlPath);
-
-        widget.RouteId = routeId ?? RouteId;
-        widget.Visibility = Visibility;
-        widget.X = X;
-        widget.Y = Y;
-        widget.Z = newZ ?? Z;
-        widget.Width = Width;
-        widget.Height = Height;
-        widget.ScaleX = ScaleX;
-        widget.ScaleY = ScaleY;
-        widget.Type = Type;
-        widget.GlobalVars = GlobalVars;
+        var widget = new Widget(string.IsNullOrEmpty(newName) ? Name : newName, HtmlPath) {
+            RouteId = routeId ?? RouteId,
+            Visibility = Visibility,
+            X = X,
+            Y = Y,
+            Z = newZ ?? Z,
+            Width = Width,
+            Height = Height,
+            ScaleX = ScaleX,
+            ScaleY = ScaleY,
+            Type = Type,
+            GlobalVars = GlobalVars
+        };
 
         foreach (JsVariable jsVariable in JsVariables)
             widget.JsVariables.Add(jsVariable.Clone(widget.Id));

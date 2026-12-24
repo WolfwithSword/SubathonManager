@@ -33,6 +33,10 @@ public partial class WidgetBrowserDialog : Window {
     private readonly Dictionary<string, Bitmap> _previews = new(StringComparer.OrdinalIgnoreCase);
     private readonly ObservableCollection<CatalogSection> _sections = [];
     private bool _busy;
+    private bool _pickOnly;
+    private bool _pickMany;
+    private bool _confirmed;
+    private readonly HashSet<string> _preselected = new(StringComparer.OrdinalIgnoreCase);
     private bool _skipDeleteConfirm;
 
     public WidgetBrowserDialog() : this(null) {
@@ -49,6 +53,44 @@ public partial class WidgetBrowserDialog : Window {
         LoadState();
 
         Opened += async (_, _) => await RefreshAsync();
+    }
+    
+    public static async Task<WidgetCatalogEntry?> PickAsync(Window owner) {
+        WidgetCatalogEntry? picked = null;
+        WidgetBrowserDialog? dialog = null;
+
+        dialog = new WidgetBrowserDialog(entry => {
+            if (string.IsNullOrWhiteSpace(entry.PackId)) return Task.FromResult(false);
+
+            picked = entry;
+            dialog?.Close();
+            return Task.FromResult(true);
+        }) {
+            Title = "Pick a Widget", _pickOnly = true,
+            AddSelectedButton = {
+                IsVisible = false
+            }
+        };
+
+        await dialog.ShowDialog(owner);
+        return picked;
+    }
+
+    public static async Task<List<WidgetCatalogEntry>?> PickManyAsync(Window owner, IEnumerable<string> packIds) {
+        var picked = new List<WidgetCatalogEntry>();
+        var dialog = new WidgetBrowserDialog(entry => {
+            if (string.IsNullOrWhiteSpace(entry.PackId)) return Task.FromResult(false);
+
+            picked.Add(entry);
+            return Task.FromResult(true);
+        }) { Title = "Pick Widgets", _pickOnly = true, _pickMany = true };
+
+        dialog._preselected.UnionWith(packIds);
+        ToolTip.SetTip(dialog.AddSelectedButton, null);
+        dialog.UpdateAddSelectedButton();
+
+        await dialog.ShowDialog(owner);
+        return dialog._confirmed ? picked : null;
     }
 
     protected override void OnClosed(EventArgs e) {
@@ -124,7 +166,8 @@ public partial class WidgetBrowserDialog : Window {
                     Preview = LoadPreview(entry.PreviewCachePath),
                     TagList = CatalogItem.SplitTags(entry.Tags),
                     CanAdd = _onAdd != null,
-                    SearchBlob = BuildSearchBlob(entry)
+                    SearchBlob = BuildSearchBlob(entry),
+                    IsSelected = _preselected.Contains(entry.PackId)
                 });
 
             BuildTree();
@@ -280,8 +323,13 @@ public partial class WidgetBrowserDialog : Window {
         return sender is Control { Tag: CatalogItem item } ? item : null;
     }
 
-    private void Card_Tapped(object? sender, TappedEventArgs e) {
+    private async void Card_Tapped(object? sender, TappedEventArgs e) {
         if (_onAdd == null || ItemFrom(sender) is not { } item) return;
+
+        if (_pickOnly && !_pickMany) {
+            await AddAsync(item);
+            return;
+        }
 
         item.IsSelected = !item.IsSelected;
         UpdateAddSelectedButton();
@@ -312,6 +360,14 @@ public partial class WidgetBrowserDialog : Window {
         if (_onAdd == null || _busy) return;
 
         List<CatalogItem> selected = _all.Where(i => i.IsSelected).ToList();
+
+        if (_pickMany) {
+            foreach (CatalogItem item in selected) await _onAdd(item.Entry);
+            _confirmed = true;
+            Close();
+            return;
+        }
+
         if (selected.Count == 0) return;
 
         _busy = true;
@@ -350,12 +406,16 @@ public partial class WidgetBrowserDialog : Window {
 
         int count = _all.Count(i => i.IsSelected);
 
-        AddSelectedButton.IsEnabled = count > 0 && !_busy;
-        AddSelectedButton.Content = count > 0 ? $"Add {count} Widget(s)" : "Add Widget(s)";
+        AddSelectedButton.IsEnabled = (count > 0 || _pickMany) && !_busy;
+        AddSelectedButton.Content = _pickMany
+            ? count > 0 ? $"Pick {count} Widget(s)" : "Any Widget"
+            : count > 0 ? $"Add {count} Widget(s)" : "Add Widget(s)";
     }
 
 
     private async Task AddAsync(CatalogItem item) {
+        if (_pickMany) return;
+
         if (_onAdd == null) {
             SetStatus("Open an overlay for editing to add widgets to it.");
             return;

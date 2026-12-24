@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using PicartoEventsLib.Abstractions.Models;
 using PicartoEventsLib.Clients;
@@ -162,7 +163,14 @@ public class PicartoService : IDisposable, IAppService {
             chatMessage.User.Username,
             chatMessage.User.IsBroadcaster,
             false, false,
-            chatMessage.Timestamp.ToLocalTime(), chatMessage.MsgId);
+            chatMessage.Timestamp.ToLocalTime(), chatMessage.MsgId,
+            userData: JsonSerializer.Serialize(new {
+                user_id = $"{chatMessage.User.Id}",
+                display_name = chatMessage.User.Username,
+                avatar = chatMessage.User.Avatar,
+                color = chatMessage.User.Color,
+                message_id = chatMessage.MsgId
+            }));
     }
 
     public async Task UpdateChannel() {

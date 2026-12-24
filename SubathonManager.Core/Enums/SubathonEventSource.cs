@@ -4,7 +4,8 @@ namespace SubathonManager.Core.Enums;
 
 public enum SubathonEventSource {
     // some may not actually be event sources in the future, but also integration sources
-    [EventSourceMeta(Description = "Twitch", SourceGroup = SubathonSourceGroup.Stream, SourceOrder = 1, Order = 10)]
+    [EventSourceMeta(Description = "Twitch", SourceGroup = SubathonSourceGroup.Stream, SourceOrder = 1, Order = 10,
+        ChatRoles = ChatRole.Broadcaster | ChatRole.Moderator | ChatRole.Vip)]
     Twitch,
 
     [EventSourceMeta(Description = "StreamElements", SourceGroup = SubathonSourceGroup.StreamExtension,
@@ -15,7 +16,8 @@ public enum SubathonEventSource {
         Order = 40)]
     KoFi,
 
-    [EventSourceMeta(Description = "YouTube", SourceGroup = SubathonSourceGroup.Stream, SourceOrder = 2, Order = 11)]
+    [EventSourceMeta(Description = "YouTube", SourceGroup = SubathonSourceGroup.Stream, SourceOrder = 2, Order = 11,
+        ChatRoles = ChatRole.Broadcaster | ChatRole.Moderator)]
     YouTube,
 
     [EventSourceMeta(Description = "Commands", SourceGroup = SubathonSourceGroup.Misc, SourceOrder = 2000, Order = 100)]
@@ -32,14 +34,16 @@ public enum SubathonEventSource {
     StreamLabs,
 
     [EventSourceMeta(Description = "Generic External Services", SourceGroup = SubathonSourceGroup.ExternalService,
-        SourceOrder = 1000, Order = 99, IsExternalSource = true)]
+        SourceOrder = 1000, Order = 99, IsExternalSource = true,
+        ChatRoles = ChatRole.Broadcaster | ChatRole.Moderator | ChatRole.Vip)]
     External,
 
     [EventSourceMeta(Description = "Blerp", SourceGroup = SubathonSourceGroup.StreamExtension, SourceOrder = 81,
         Order = 30, IsExternalSource = true)]
     Blerp,
 
-    [EventSourceMeta(Description = "Picarto", SourceGroup = SubathonSourceGroup.Stream, SourceOrder = 3, Order = 12)]
+    [EventSourceMeta(Description = "Picarto", SourceGroup = SubathonSourceGroup.Stream, SourceOrder = 3, Order = 12,
+        ChatRoles = ChatRole.Broadcaster)]
     Picarto,
 
     [EventSourceMeta(Description = "GoAffPro Affiliate Stores", SourceGroup = SubathonSourceGroup.ExternalService,
@@ -137,6 +141,14 @@ public static class SubathonEventSourceHelper {
 
     public static bool IsExternalSource(this SubathonEventSource source) {
         return IsExternalSource((SubathonEventSource?)source);
+    }
+
+    public static ChatRole GetChatRoles(this SubathonEventSource source) {
+        return ((SubathonEventSource?)source).Meta()?.ChatRoles ?? ChatRole.None;
+    }
+
+    public static SubathonEventSource GetChatSource(this SubathonEventSource source) {
+        return source.IsExternalSource() ? SubathonEventSource.External : source;
     }
 
     public static SubathonSourceGroup GetGroup(this SubathonEventSource source) {

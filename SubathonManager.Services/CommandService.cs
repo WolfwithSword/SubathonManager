@@ -21,13 +21,20 @@ public static class CommandService {
     public static bool ChatCommandRequest(SubathonEventSource source, string message, string user,
         bool isBroadcaster, bool isModerator, bool isVip, DateTime? timestamp,
         Guid? overrideGuid = null,
-        SubathonCommandType cmdOverride = SubathonCommandType.None) {
+        SubathonCommandType cmdOverride = SubathonCommandType.None,
+        string? userData = null) {
         timestamp ??= DateTime.Now;
 
         if (source.IsExternalSource())
             message = $"EXTERNAL {message}";
         SubathonCommandType command = ValidateCommand(message, cmdOverride);
-        if (command == SubathonCommandType.Unknown) return false;
+        if (command == SubathonCommandType.Unknown) {
+            ChatRole role = (isBroadcaster ? ChatRole.Broadcaster : ChatRole.None)
+                            | (isModerator ? ChatRole.Moderator : ChatRole.None)
+                            | (isVip ? ChatRole.Vip : ChatRole.None);
+            return AppServices.Provider?.GetService<ActionService>()
+                ?.RunCustomCommand(source, message, user, role, userData) ?? false;
+        }
 
         var subathonEvent = new SubathonEvent {
             Source = source,
@@ -100,10 +107,16 @@ public static class CommandService {
     private static SubathonCommandType ValidateCommand(string message, SubathonCommandType cmdOverride) {
         if (cmdOverride != SubathonCommandType.None && cmdOverride != SubathonCommandType.Unknown) return cmdOverride;
         string[] parts = message.Split(' ');
-        string cmdName = parts[0].Substring(1, parts[0].Length - 1).Trim();
+        return FindBuiltIn(parts[0][1..].Trim());
+    }
 
+    internal static bool IsBuiltIn(string name) {
+        return AppConfig != null && FindBuiltIn(name) != SubathonCommandType.Unknown;
+    }
+
+    private static SubathonCommandType FindBuiltIn(string cmdName) {
         foreach (KeyData? keyData in AppConfig!.GetSection("Chat")!) {
-            if (!keyData.KeyName.StartsWith("Commands.")) continue;
+            if (!keyData.KeyName.StartsWith("Commands.") || keyData.KeyName.Contains(".permissions.")) continue;
 
             if (!keyData.Value.Equals(cmdName, StringComparison.InvariantCultureIgnoreCase)) continue;
             if (Enum.TryParse(keyData.KeyName.Split('.')[1] ?? "Unknown",
